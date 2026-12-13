@@ -170,6 +170,19 @@ type SignatureComparison = {
   feature_comparisons?: { feature: string; current_median: number; reference_q05: number; reference_q95: number; within_reference_envelope: boolean }[];
   interpretation: string;
 };
+type FrequencyCompareResult = {
+  status: string;
+  sample_rate_hz: number;
+  duration_seconds: number;
+  frequency_resolution_hz: number;
+  comparisons: {
+    signature_id: string; theoretical_frequency_hz: number;
+    observed_peak_hz: number | null; delta_hz: number | null;
+    relative_power: number | null; tolerance_hz: number; status: string;
+  }[];
+  observed_peaks: { frequency_hz: number; relative_power: number }[];
+  interpretation: { fault_diagnosis: null; confirmed_faults: string[]; message: string; resolution_warning: string | null };
+};
 type LiveChunk = {
   chunk_id: string;
   sequence: number;
@@ -224,6 +237,19 @@ function App() {
   const [signatureLibrary, setSignatureLibrary] = useState<SignatureLibrary | null>(null);
   const [signatureFamilyFilter, setSignatureFamilyFilter] = useState("all");
   const [signatureSearch, setSignatureSearch] = useState("");
+  const [frequencyFile, setFrequencyFile] = useState<File | null>(null);
+  const [frequencyRpm, setFrequencyRpm] = useState("1800");
+  const [frequencyTolerance, setFrequencyTolerance] = useState("2");
+  const [bearingCount, setBearingCount] = useState("");
+  const [bearingElementDiameter, setBearingElementDiameter] = useState("");
+  const [bearingPitchDiameter, setBearingPitchDiameter] = useState("");
+  const [bearingContactAngle, setBearingContactAngle] = useState("0");
+  const [passingCount, setPassingCount] = useState("");
+  const [gearToothCount, setGearToothCount] = useState("");
+  const [gearShaftRpm, setGearShaftRpm] = useState("");
+  const [frequencyCompareBusy, setFrequencyCompareBusy] = useState(false);
+  const [frequencyCompareError, setFrequencyCompareError] = useState("");
+  const [frequencyCompareResult, setFrequencyCompareResult] = useState<FrequencyCompareResult | null>(null);
   const [selectedModelId, setSelectedModelId] = useState("");
   const [baselineFile, setBaselineFile] = useState<File | null>(null);
   const [baselineResult, setBaselineResult] = useState<BaselineScoreResult | null>(null);
@@ -424,6 +450,46 @@ function App() {
     }
   }
 
+
+  async function compareFrequencyRecording(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!frequencyFile) { setFrequencyCompareError("Choose an audio recording."); return; }
+    if ((bearingCount || bearingElementDiameter || bearingPitchDiameter) && !(bearingCount && bearingElementDiameter && bearingPitchDiameter)) {
+      setFrequencyCompareError("Complete all bearing geometry fields or leave all three blank.");
+      return;
+    }
+    setFrequencyCompareBusy(true);
+    setFrequencyCompareError("");
+    setFrequencyCompareResult(null);
+    const form = new FormData();
+    form.append("file", frequencyFile);
+    form.append("rpm", frequencyRpm);
+    form.append("tolerance_hz", frequencyTolerance);
+    if (bearingCount && bearingElementDiameter && bearingPitchDiameter) {
+      form.append("bearing_geometry", JSON.stringify({
+        rolling_element_count: Number(bearingCount),
+        rolling_element_diameter_mm: Number(bearingElementDiameter),
+        pitch_diameter_mm: Number(bearingPitchDiameter),
+        contact_angle_deg: Number(bearingContactAngle || "0"),
+      }));
+    }
+    if (passingCount) form.append("passing_element_count", passingCount);
+    if (gearToothCount) {
+      const gear: { tooth_count: number; shaft_rpm?: number } = { tooth_count: Number(gearToothCount) };
+      if (gearShaftRpm) gear.shaft_rpm = Number(gearShaftRpm);
+      form.append("gear_geometry", JSON.stringify(gear));
+    }
+    try {
+      const response = await fetch("/api/v1/audio/frequency-compare", { method: "POST", body: form });
+      const data = await response.json();
+      if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : data.detail?.message || "Frequency comparison failed.");
+      setFrequencyCompareResult(data as FrequencyCompareResult);
+    } catch (cause) {
+      setFrequencyCompareError(cause instanceof Error ? cause.message : "Frequency comparison failed.");
+    } finally {
+      setFrequencyCompareBusy(false);
+    }
+  }
 
   async function uploadLiveChunk(sessionId: string, samples: Float32Array, sampleRate: number, rpm: string, load: string) {
     const form = new FormData();
@@ -951,6 +1017,39 @@ function App() {
             <span className="research-tag">HYPOTHESES · NOT DIAGNOSES</span>
           </div>
           {signatureLibrary ? <>
+            <article className="frequency-compare-panel">
+              <div className="panel-heading"><div><span className="eyebrow">MEASURED AUDIO · EXPLICIT TOLERANCE</span><h3>Compare theoretical frequencies with recording peaks</h3></div><span className="research-tag">RESEARCH ONLY</span></div>
+              <p>Upload a recording and enter measured shaft RPM. Add only component geometry confirmed from OEM data or inspection. Peak matches are frequency proximity observations, not fault confirmation.</p>
+              <form className="frequency-compare-form" onSubmit={compareFrequencyRecording}>
+                <label>Audio recording<input type="file" accept="audio/*,.wav,.flac,.ogg,.aiff" onChange={(event) => setFrequencyFile(event.target.files?.[0] || null)} required /></label>
+                <label>Measured shaft RPM<input type="number" min="1" max="200000" step="any" value={frequencyRpm} onChange={(event) => setFrequencyRpm(event.target.value)} required /></label>
+                <label>User tolerance (Hz)<input type="number" min="0.01" max="500" step="any" value={frequencyTolerance} onChange={(event) => setFrequencyTolerance(event.target.value)} required /></label>
+                <div className="frequency-geometry-group">
+                  <strong>Rolling-element bearing geometry · optional</strong>
+                  <label>Element count<input type="number" min="1" max="100" value={bearingCount} onChange={(event) => setBearingCount(event.target.value)} placeholder="e.g. 8" /></label>
+                  <label>Element diameter (mm)<input type="number" min="0.001" step="any" value={bearingElementDiameter} onChange={(event) => setBearingElementDiameter(event.target.value)} placeholder="OEM value" /></label>
+                  <label>Pitch diameter (mm)<input type="number" min="0.001" step="any" value={bearingPitchDiameter} onChange={(event) => setBearingPitchDiameter(event.target.value)} placeholder="OEM value" /></label>
+                  <label>Contact angle (°)<input type="number" min="0" max="90" step="any" value={bearingContactAngle} onChange={(event) => setBearingContactAngle(event.target.value)} /></label>
+                </div>
+                <div className="frequency-geometry-group">
+                  <strong>Other rotating components · optional</strong>
+                  <label>Blade / vane / lobe count<input type="number" min="1" max="10000" value={passingCount} onChange={(event) => setPassingCount(event.target.value)} placeholder="Verified count" /></label>
+                  <label>Gear tooth count<input type="number" min="1" max="10000" value={gearToothCount} onChange={(event) => setGearToothCount(event.target.value)} placeholder="Verified tooth count" /></label>
+                  <label>Gear shaft RPM<input type="number" min="1" max="200000" step="any" value={gearShaftRpm} onChange={(event) => setGearShaftRpm(event.target.value)} placeholder="Defaults to shaft RPM" /></label>
+                </div>
+                <button className="primary-button" type="submit" disabled={frequencyCompareBusy || !frequencyFile}>{frequencyCompareBusy ? "Comparing…" : "Analyze and compare peaks"}</button>
+              </form>
+              {frequencyCompareError && <div className="live-error" role="alert">{frequencyCompareError}</div>}
+              {frequencyCompareResult && <div className="frequency-compare-results">
+                <div className="live-session-meta"><span>Recording <strong>{frequencyCompareResult.duration_seconds.toFixed(1)} s</strong></span><span>Sample rate <strong>{(frequencyCompareResult.sample_rate_hz / 1000).toFixed(1)} kHz</strong></span><span>FFT resolution <strong>{frequencyCompareResult.frequency_resolution_hz.toFixed(2)} Hz</strong></span><span>Peaks ranked <strong>{frequencyCompareResult.observed_peaks.length}</strong></span></div>
+                {frequencyCompareResult.interpretation.resolution_warning && <p className="frequency-warning">{frequencyCompareResult.interpretation.resolution_warning}</p>}
+                <div className="frequency-comparison-table"><table><thead><tr><th>Reference</th><th>Theoretical</th><th>Observed peak</th><th>Δ Hz</th><th>Result</th></tr></thead><tbody>
+                  {frequencyCompareResult.comparisons.map((item) => <tr key={item.signature_id}><td>{item.signature_id.replaceAll("_", " ")}</td><td>{item.theoretical_frequency_hz.toFixed(2)} Hz</td><td>{item.observed_peak_hz === null ? "—" : item.observed_peak_hz.toFixed(2) + " Hz"}</td><td>{item.delta_hz === null ? "—" : item.delta_hz.toFixed(2)}</td><td><span className={item.observed_peak_hz === null ? "frequency-no-match" : "frequency-match"}>{item.status.replaceAll("_", " ")}</span></td></tr>)}
+                </tbody></table></div>
+                <p>{frequencyCompareResult.interpretation.message}</p>
+                <small>All matches use the user-entered ±{frequencyTolerance} Hz tolerance. No fault is diagnosed or confirmed.</small>
+              </div>}
+            </article>
             <div className="signature-library-controls">
               <label>Compressor family
                 <select value={signatureFamilyFilter} onChange={(event) => setSignatureFamilyFilter(event.target.value)}>
