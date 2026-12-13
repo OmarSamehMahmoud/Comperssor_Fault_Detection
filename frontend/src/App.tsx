@@ -52,6 +52,25 @@ type ScreeningItem = {
   original_filename: string;
 };
 
+type ModelItem = {
+  id: string;
+  compressor_family: string;
+  operating_condition: string;
+  status: string;
+  evaluation_status: string;
+};
+
+type BaselineScoreResult = {
+  screening_id: string;
+  decision: {
+    status: string;
+    message: string;
+    persistence_candidate?: boolean;
+    frame_summary?: Record<string, number>;
+  };
+  generated_event?: { title: string; occurrence_count: number; deduplicated: boolean } | null;
+};
+
 type ScreeningDetail = ScreeningItem & {
   quality: Record<string, number | string | boolean>;
   decision: {
@@ -74,6 +93,10 @@ function App() {
   const [assets, setAssets] = useState<Asset[]>([]);
   const [events, setEvents] = useState<EventItem[]>([]);
   const [screenings, setScreenings] = useState<ScreeningItem[]>([]);
+  const [models, setModels] = useState<ModelItem[]>([]);
+  const [selectedModelId, setSelectedModelId] = useState("");
+  const [baselineFile, setBaselineFile] = useState<File | null>(null);
+  const [baselineResult, setBaselineResult] = useState<BaselineScoreResult | null>(null);
   const [eventFilter, setEventFilter] = useState("all");
   const [selectedEventId, setSelectedEventId] = useState("");
   const [selectedScreening, setSelectedScreening] = useState<ScreeningDetail | null>(null);
@@ -93,25 +116,28 @@ function App() {
   const refresh = useCallback(async () => {
     setError("");
     try {
-      const [healthResponse, assetsResponse, eventsResponse, screeningsResponse] = await Promise.all([
+      const [healthResponse, assetsResponse, eventsResponse, screeningsResponse, modelsResponse] = await Promise.all([
         fetch("/api/v1/health"),
         fetch("/api/v1/assets"),
         fetch("/api/v1/events?limit=100"),
         fetch("/api/v1/screenings?limit=20"),
+        fetch("/api/v1/models"),
       ]);
-      if (!healthResponse.ok || !assetsResponse.ok || !eventsResponse.ok || !screeningsResponse.ok) {
+      if (!healthResponse.ok || !assetsResponse.ok || !eventsResponse.ok || !screeningsResponse.ok || !modelsResponse.ok) {
         throw new Error("The API returned an error. Check that the backend is running.");
       }
-      const [health, assetData, eventData, screeningData] = await Promise.all([
+      const [health, assetData, eventData, screeningData, modelData] = await Promise.all([
         healthResponse.json(),
         assetsResponse.json(),
         eventsResponse.json(),
         screeningsResponse.json(),
+        modelsResponse.json(),
       ]);
       setApiOnline(health.status === "ok");
       setAssets(assetData.items);
       setEvents(eventData.items);
       setScreenings(screeningData.items);
+      setModels(modelData.items);
       setSelectedEventId((current) => current || eventData.items[0]?.id || "");
       setSelectedAssetId((current) => current || assetData.items[0]?.id || "");
     } catch (cause) {
@@ -142,6 +168,17 @@ function App() {
       .catch(() => { if (!cancelled) setSelectedScreening(null); });
     return () => { cancelled = true; };
   }, [selectedEventId, events]);
+
+  useEffect(() => {
+    const selectedAsset = assets.find((asset) => asset.id === selectedAssetId);
+    const compatible = models.filter((model) =>
+      model.compressor_family === selectedAsset?.compressor_family &&
+      ["research_unvalidated", "eligible_for_review"].includes(model.status),
+    );
+    setSelectedModelId((current) => compatible.some((model) => model.id === current)
+      ? current
+      : compatible[0]?.id || "");
+  }, [selectedAssetId, assets, models]);
 
   useEffect(() => {
     if (!selectedAssetId) {
@@ -184,6 +221,42 @@ function App() {
       await refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Audio analysis failed.");
+    } finally {
+      setAnalysisBusy(false);
+    }
+  }
+
+  async function scoreBaselineRecording(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const selectedAsset = assets.find((item) => item.id === selectedAssetId);
+    const selectedModel = models.find((item) => item.id === selectedModelId);
+    if (!selectedAsset || !selectedModel || !baselineFile) {
+      setError("Select a compatible asset, registered baseline model, and audio file.");
+      return;
+    }
+    setAnalysisBusy(true);
+    setError("");
+    setBaselineResult(null);
+    const form = new FormData();
+    form.append("file", baselineFile);
+    form.append("model_id", selectedModel.id);
+    form.append("compressor_family", selectedAsset.compressor_family);
+    form.append("operating_condition", selectedModel.operating_condition);
+    form.append("asset_id", selectedAsset.id);
+    try {
+      const response = await fetch("/api/v1/audio/score", { method: "POST", body: form });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || data.message || "Baseline screening failed.");
+      if (data.status === "insufficient_audio_quality") {
+        throw new Error(data.message || "Recording failed the audio-quality gate.");
+      }
+      setBaselineResult(data);
+      setBaselineFile(null);
+      const input = document.getElementById("baseline-audio-file") as HTMLInputElement | null;
+      if (input) input.value = "";
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Baseline screening failed.");
     } finally {
       setAnalysisBusy(false);
     }
@@ -400,6 +473,28 @@ function App() {
                 <audio controls preload="metadata" src={"/api/v1/analyses/" + analysisResult.analysis_id + "/recording"} />
                 <p className="analysis-disclaimer">{analysisResult.decision.message}</p>
               </div>}
+              <div className="baseline-screening">
+                <div className="panel-heading"><div><span className="eyebrow">RESEARCH BASELINE</span><h3>Run anomaly screening</h3></div><span className="research-tag">NOT A DIAGNOSIS</span></div>
+                <form className="analysis-form" onSubmit={scoreBaselineRecording}>
+                  <label>Registered model
+                    <select required value={selectedModelId} onChange={(event) => { setSelectedModelId(event.target.value); setBaselineResult(null); }} disabled={!selectedAssetId}>
+                      <option value="">Select a compatible baseline</option>
+                      {models.filter((model) => model.compressor_family === assets.find((asset) => asset.id === selectedAssetId)?.compressor_family && ["research_unvalidated", "eligible_for_review"].includes(model.status)).map((model) => <option key={model.id} value={model.id}>{model.compressor_family.replaceAll("_", " ")} · {model.operating_condition} · {model.status.replaceAll("_", " ")}</option>)}
+                    </select>
+                    {models.length === 0 && <small>No registered models found. Train and register a healthy baseline using the CLI first.</small>}
+                  </label>
+                  <label>Screening audio
+                    <input id="baseline-audio-file" type="file" accept=".wav,.flac,.ogg,.aiff,.aif,audio/*" required onChange={(event) => setBaselineFile(event.target.files?.[0] || null)} />
+                    <small>Audio is quality-gated before scoring. The uploaded file is temporary and is not retained by baseline screening.</small>
+                  </label>
+                  <button className="primary-button" type="submit" disabled={analysisBusy || !selectedAssetId || !selectedModelId || !baselineFile}>{analysisBusy ? "Screening…" : "Score against baseline"}</button>
+                </form>
+                {baselineResult && <div className="analysis-result">
+                  <div className="result-title"><strong>Research screening complete</strong><span className="status-tag acknowledged">{baselineResult.decision.persistence_candidate ? "Review candidate" : "No persistence candidate"}</span></div>
+                  <p className="analysis-disclaimer">{baselineResult.decision.message}</p>
+                  {baselineResult.generated_event && <p className="generated-event-note">{baselineResult.generated_event.deduplicated ? "Updated existing" : "Created new"} review event · {baselineResult.generated_event.occurrence_count} observation(s). Select it in the Alert Review Center above.</p>}
+                </div>}
+              </div>
             </article>
             <article className="panel">
               <div className="panel-heading"><div><span className="eyebrow">ASSET CONTEXT</span><h3>Selected compressor</h3></div></div>
