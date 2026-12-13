@@ -44,8 +44,8 @@ def test_envelope_spectrum_detects_amplitude_modulation():
 
 
 def test_envelope_spectrum_reports_unavailable_band_below_nyquist():
-    signal = np.sin(2 * np.pi * 1000 * np.arange(8000) / 8000)
-    result = envelope_spectrum(signal, 8000)
+    signal = np.sin(2 * np.pi * 100 * np.arange(1600) / 800)
+    result = envelope_spectrum(signal, 800)
     assert result["status"] == "carrier_band_unavailable"
     assert result["modulation_peaks"] == []
 
