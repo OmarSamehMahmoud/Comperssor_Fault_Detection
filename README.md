@@ -2,7 +2,7 @@
 
 An audio-first research and engineering platform for monitoring compressor health, detecting abnormal acoustic behavior, and diagnosing known fault classes when validated labeled data is available.
 
-> **Project status: Foundation / Phase 0.** This repository is being built as a test-driven project. No claim is made that every compressor type or every fault can already be diagnosed. Models must be validated on representative recordings from the target compressor family and operating conditions.
+> **Project status: Phase 1 — Dataset Manager foundation.** The repository is being built as a test-driven project. No claim is made that every compressor type or every fault can already be diagnosed. Models must be validated on representative recordings from the target compressor family and operating conditions.
 
 ## Project goals
 
