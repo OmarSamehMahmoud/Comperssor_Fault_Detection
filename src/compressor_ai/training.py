@@ -12,6 +12,8 @@ import numpy as np
 from compressor_ai.anomaly import RobustBaselineDetector
 from compressor_ai.audio import frame_audio, load_audio
 from compressor_ai.features import extract_features
+from compressor_ai.evaluation import evaluate_baseline
+from compressor_ai.registry import attach_evaluation, list_models, register_model
 
 ARTIFACT_SCHEMA = "compressor-ai-healthy-baseline/v1"
 
@@ -135,6 +137,21 @@ def main() -> None:
     score = commands.add_parser("score", help="Score audio against a research baseline")
     score.add_argument("--audio", required=True)
     score.add_argument("--model", required=True)
+    evaluate = commands.add_parser("evaluate", help="Evaluate on unseen machines")
+    evaluate.add_argument("--manifest", required=True)
+    evaluate.add_argument("--model", required=True)
+    evaluate.add_argument("--output", required=True)
+    evaluate.add_argument("--min-sensitivity", type=float, default=0.90)
+    evaluate.add_argument("--min-specificity", type=float, default=0.90)
+    register = commands.add_parser("register", help="Register a research model artifact")
+    register.add_argument("--model", required=True)
+    register.add_argument("--database", default="./var/compressor_ai/model_registry.sqlite3")
+    attach = commands.add_parser("attach-evaluation", help="Attach a holdout report to a model")
+    attach.add_argument("--model-id", required=True)
+    attach.add_argument("--report", required=True)
+    attach.add_argument("--database", default="./var/compressor_ai/model_registry.sqlite3")
+    listing = commands.add_parser("list-models", help="List registered model versions")
+    listing.add_argument("--database", default="./var/compressor_ai/model_registry.sqlite3")
     args = parser.parse_args()
     if args.command == "train-baseline":
         result = train_healthy_baseline(args.manifest, args.output,
