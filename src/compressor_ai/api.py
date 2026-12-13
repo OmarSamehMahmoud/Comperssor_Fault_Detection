@@ -22,6 +22,7 @@ from compressor_ai.audio import frame_audio, validate_audio
 from compressor_ai.features import extract_features
 from compressor_ai.quality import assess_audio_quality
 from compressor_ai.registry import get_model, list_models
+from compressor_ai.spectral import summarize_spectrum
 from compressor_ai.temporal import summarize_temporal_samples
 from compressor_ai.training import score_audio
 
@@ -446,6 +447,10 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
                 "message": "Chunk rejected by the audio-quality gate; no model score was produced.",
             })
         try:
+            spectral_analysis = summarize_spectrum(mono, int(sample_rate))
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=f"Unable to summarize live spectrum: {exc}") from exc
+        try:
             model = get_model(root / "model_registry.sqlite3", session["model_id"])
             temporary_path = audio_dir / (".live-" + str(uuid.uuid4()) + ".wav")
             sf.write(temporary_path, mono, int(sample_rate), format="WAV")
@@ -459,7 +464,8 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
         chunk_id = str(uuid.uuid4())
         decision = {
             **result, "status": "research_screening_only", "fault_diagnosis": None,
-            "message": "Live acoustic deviation screening only; not a validated fault diagnosis or production alarm.",
+            "spectral_analysis": spectral_analysis,
+            "message": "Live acoustic deviation screening only; spectral descriptors are not fault signatures and this is not a validated diagnosis or production alarm.",
         }
         with closing(_database(root)) as connection:
             connection.execute("BEGIN IMMEDIATE")
