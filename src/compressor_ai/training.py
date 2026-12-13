@@ -12,8 +12,6 @@ import numpy as np
 from compressor_ai.anomaly import RobustBaselineDetector
 from compressor_ai.audio import frame_audio, load_audio
 from compressor_ai.features import extract_features
-from compressor_ai.evaluation import evaluate_baseline
-from compressor_ai.registry import attach_evaluation, list_models, register_model
 
 ARTIFACT_SCHEMA = "compressor-ai-healthy-baseline/v1"
 
@@ -124,7 +122,10 @@ def score_audio(path: str | Path, artifact_path: str | Path) -> dict[str, Any]:
         "message": "Deviation screening only; not a fault diagnosis or validated alarm."}
 
 def main() -> None:
-    """Command-line entry point for baseline training and research scoring."""
+    """Command-line entry point for training, evaluation, and registry operations."""
+    from compressor_ai.evaluation import evaluate_baseline
+    from compressor_ai.registry import attach_evaluation, list_models, register_model
+
     parser = argparse.ArgumentParser(prog="compressor-ai")
     commands = parser.add_subparsers(dest="command", required=True)
     train = commands.add_parser("train-baseline", help="Train a curated healthy-only baseline")
@@ -153,10 +154,20 @@ def main() -> None:
     listing = commands.add_parser("list-models", help="List registered model versions")
     listing.add_argument("--database", default="./var/compressor_ai/model_registry.sqlite3")
     args = parser.parse_args()
+
     if args.command == "train-baseline":
         result = train_healthy_baseline(args.manifest, args.output,
             expected_family=args.family, expected_operating_condition=args.condition,
             min_sessions=args.min_sessions, threshold=args.threshold)
-    else:
+    elif args.command == "score":
         result = score_audio(args.audio, args.model)
+    elif args.command == "evaluate":
+        result = evaluate_baseline(args.manifest, args.model, args.output,
+            min_sensitivity=args.min_sensitivity, min_specificity=args.min_specificity)
+    elif args.command == "register":
+        result = register_model(args.database, args.model)
+    elif args.command == "attach-evaluation":
+        result = attach_evaluation(args.database, args.model_id, args.report)
+    else:
+        result = list_models(args.database)
     print(json.dumps(result, indent=2))
