@@ -169,3 +169,17 @@ The platform's equipment-family catalog and acoustic fault taxonomy are document
 The catalog covers reciprocating, rotary screw, rotary vane, scroll, centrifugal, axial, diaphragm, liquid-ring, Roots/lobe, and explicitly unsupported/other mechanisms. Cataloguing a family does not mean a validated model exists for it. Each family and operating condition advances through separate data, baseline, evaluation, diagnosis, and field-validation states.
 
 The inference contract distinguishes healthy-like, known abnormal, unknown abnormal, out-of-distribution, insufficient audio quality, insufficient context, and inconclusive outcomes. Unknown abnormal sounds must remain unknown until supported by new labeled evidence; the system must not force them into the nearest known fault class.
+
+
+## Asset profiles and dataset validation
+
+The API exposes `GET /api/v1/compressor-families` and family detail endpoints. Asset profiles capture application, construction, drive, stage count, speed, microphone type/position/distance and sample rate. See [Asset Profiles and Dataset Ingestion](docs/ASSET_PROFILES_AND_INGESTION.md).
+
+Validate a manifest before training:
+
+```powershell
+compressor-dataset validate .\\datasets\\my_dataset\\manifest.json
+compressor-dataset validate .\\datasets\\my_dataset\\manifest.json --dataset-root .\\datasets\\my_dataset --verify-files
+```
+
+Manifest validation checks required metadata, supported family IDs, explicit license values and (when requested) file presence and checksums. It does not independently prove label correctness or license rights; those remain source-audit requirements.
