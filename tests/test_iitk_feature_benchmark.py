@@ -1,7 +1,11 @@
 import pandas as pd
 import pytest
 
-from compressor_ai.iitk_feature_benchmark import FEATURES, TARGET, evaluate_feature_table
+from compressor_ai.iitk_feature_benchmark import (
+    FEATURES,
+    TARGET,
+    evaluate_feature_table,
+)
 
 def make_feature_rows(*, machines=("reciprocating_air_compressor",), sample_rate_ok=True):
     rows = []
