@@ -205,3 +205,8 @@ The API exposes `POST /api/v1/frequency-signatures/calculate` for shaft rotation
 
 
 The dashboard also supports recording-to-reference frequency comparison using explicitly user-supplied tolerance and verified component geometry. Matches are ranked spectral-peak proximity only, not fault confirmation. See [comparison workflow documentation](docs/GEOMETRY_AWARE_FREQUENCIES.md).
+
+
+## DCASE AirCompressor benchmark
+
+A reproducible, manually triggered healthy-only anomaly-screening experiment is available for the DCASE 2024 AirCompressor subset. It downloads and checksum-verifies the official training/evaluation archives, joins anonymized test recordings to the official ground-truth labels, and exports a research model plus recording-level metrics. See [DCASE AirCompressor Benchmark](docs/DCASE_AIR_COMPRESSOR_BENCHMARK.md). This is a classical baseline for one air-compressor use case, not a universal compressor fault classifier. Dataset licensing is CC BY-NC-SA 4.0; do not redistribute the archives.
