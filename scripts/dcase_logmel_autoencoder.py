@@ -27,17 +27,33 @@ from compressor_ai.dcase_autoencoder import (
     AETrainingConfig,
     _torch_components,
     context_windows,
+    fit_model_residual_precision,
     log_mel_frames,
     reconstruction_score,
+    selective_mahalanobis_recording_score,
     train_autoencoder,
     windows_from_recordings,
 )
 
 
-def score_recording(path: Path, model: Any) -> float:
+def recording_windows(path: Path) -> np.ndarray:
     samples, sample_rate = sf.read(path, dtype="float32", always_2d=True)
-    windows = context_windows(log_mel_frames(np.mean(samples, axis=1), sample_rate))
-    return reconstruction_score(model, windows)
+    return context_windows(log_mel_frames(np.mean(samples, axis=1), sample_rate))
+
+
+def score_recording(path: Path, model: Any) -> float:
+    return reconstruction_score(model, recording_windows(path))
+
+
+def score_recording_mahalanobis(
+    path: Path,
+    model: Any,
+    source_precision: np.ndarray,
+    target_precision: np.ndarray,
+) -> float:
+    return selective_mahalanobis_recording_score(
+        model, recording_windows(path), source_precision, target_precision
+    )
 
 
 def run_autoencoder(
@@ -66,22 +82,62 @@ def run_autoencoder(
     model, training = train_autoencoder(training_windows, config)
     training_scores = [score_recording(path, model) for path in train_files]
     threshold = float(np.quantile(training_scores, 0.95))
+
+    source_windows = domain_windows["source"]
+    target_windows = domain_windows["target"]
+    if len(source_windows) < 2:
+        raise ValueError("Selective Mahalanobis requires source-domain training windows")
+    if len(target_windows) < 2:
+        target_windows = source_windows
+    source_precision = fit_model_residual_precision(model, source_windows)
+    target_precision = fit_model_residual_precision(model, target_windows)
+    training_mahalanobis_scores = [
+        score_recording_mahalanobis(
+            path, model, source_precision, target_precision
+        )
+        for path in train_files
+    ]
+    mahalanobis_threshold = float(
+        np.quantile(training_mahalanobis_scores, 0.95)
+    )
+
     test_files = [test_by_name[name] for name in sorted(labels_by_name)]
     labels = [labels_by_name[path.name] for path in test_files]
     scores = [score_recording(path, model) for path in test_files]
     predictions = [int(score >= threshold) for score in scores]
+    mahalanobis_scores = [
+        score_recording_mahalanobis(
+            path, model, source_precision, target_precision
+        )
+        for path in test_files
+    ]
+    mahalanobis_predictions = [
+        int(score >= mahalanobis_threshold) for score in mahalanobis_scores
+    ]
 
     metrics = {
         "roc_auc": roc_auc(labels, scores),
         **classification_metrics(labels, predictions),
     }
+    mahalanobis_metrics = {
+        "roc_auc": roc_auc(labels, mahalanobis_scores),
+        **classification_metrics(labels, mahalanobis_predictions),
+    }
     output_dir.mkdir(parents=True, exist_ok=True)
     torch, _, _ = _torch_components()
     torch.save(model.state_dict(), output_dir / "dcase_logmel_autoencoder.pt")
+    np.savez_compressed(
+        output_dir / "dcase_logmel_mahalanobis_precision.npz",
+        source_precision=source_precision,
+        target_precision=target_precision,
+    )
     report: dict[str, Any] = {
         "schema": "compressor-ai-dcase-logmel-ae/v1",
         "status": "research_unvalidated",
-        "method": "DCASE-shaped log-mel MLP autoencoder; mean reconstruction MSE",
+        "method": (
+            "DCASE-shaped log-mel MLP autoencoder with Simple MSE and "
+            "Selective Mahalanobis scoring"
+        ),
         "dataset": {
             "name": "DCASE 2024 Task 2 AirCompressor",
             "license": LICENSE,
@@ -106,15 +162,45 @@ def run_autoencoder(
         "training": training,
         "threshold": threshold,
         "metrics": metrics,
+        "selective_mahalanobis": {
+            "threshold": mahalanobis_threshold,
+            "metrics": mahalanobis_metrics,
+            "covariance_dimensions": 5,
+            "covariance_domains": ["source", "target"],
+            "score_rule": (
+                "minimum of source-precision and target-precision "
+                "recording-level mean residual distances"
+            ),
+            "ridge": 1e-4,
+        },
         "per_recording": [
             {
                 "file": path.name,
                 "label": "anomaly" if label else "normal",
                 "score": score,
                 "prediction": "anomaly_candidate" if prediction else "within_baseline",
+                "selective_mahalanobis_score": mahalanobis_score,
+                "selective_mahalanobis_prediction": (
+                    "anomaly_candidate"
+                    if mahalanobis_prediction
+                    else "within_baseline"
+                ),
             }
-            for path, label, score, prediction in zip(
-                test_files, labels, scores, predictions, strict=True
+            for (
+                path,
+                label,
+                score,
+                prediction,
+                mahalanobis_score,
+                mahalanobis_prediction,
+            ) in zip(
+                test_files,
+                labels,
+                scores,
+                predictions,
+                mahalanobis_scores,
+                mahalanobis_predictions,
+                strict=True,
             )
         ],
         "limitations": [
