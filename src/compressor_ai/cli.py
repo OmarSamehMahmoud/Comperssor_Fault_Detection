@@ -12,6 +12,7 @@ from compressor_ai.iitk_import import build_iitk_manifest\nfrom compressor_ai.da
     load_manifest,
     save_manifest,
 )
+from compressor_ai.iitk_import import build_iitk_manifest
 
 
 def main() -> None:
