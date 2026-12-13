@@ -122,6 +122,13 @@ def build_iitk_manifest(
                 "load": None,
                 "pressure": None,
                 "sample_rate": metadata["sample_rate"],
+                "sample_rate_is_unverified": metadata["sample_rate"] == 16000,
+                "sample_rate_note": (
+                    "16 kHz WAV header is documented by the MathWorks copy, but the "
+                    "source paper describes 50 kHz acquisition; resolve this discrepancy "
+                    "before absolute-frequency or order-tracking analysis."
+                    if metadata["sample_rate"] == 16000 else None
+                ),
                 "channels": metadata["channels"],
                 "duration_seconds": metadata["duration_seconds"],
                 "sha256": sha256_file(audio_path),
