@@ -196,7 +196,7 @@ def residual_covariance_precision(
 def mahalanobis_scores_from_residuals(
     residual_windows: np.ndarray, precision: np.ndarray
 ) -> np.ndarray:
-    """Return one mean temporal Mahalanobis score for each 640-D context."""
+    """Return one mean frame-wise Mahalanobis score per five-frame context."""
     if residual_windows.ndim != 2 or residual_windows.shape[1] != INPUT_DIM:
         raise ValueError(f"Residual windows must have shape [N, {INPUT_DIM}]")
     if precision.shape != (N_MELS, N_MELS):
@@ -214,14 +214,14 @@ def fit_model_residual_precision(
     batch_size: int = 512,
     ridge: float = 1e-4,
 ) -> np.ndarray:
-    """Fit a temporal residual precision matrix without storing all residuals."""
+    """Fit a mel-bin residual precision matrix without storing all residuals."""
     torch, _, _ = _torch_components()
     if windows.ndim != 2 or windows.shape[1] != INPUT_DIM or len(windows) < 2:
         raise ValueError(f"Windows must have shape [N, {INPUT_DIM}] with N >= 2")
     model.eval()
     count = 0
-    total = np.zeros(CONTEXT_FRAMES, dtype=np.float64)
-    cross = np.zeros((CONTEXT_FRAMES, CONTEXT_FRAMES), dtype=np.float64)
+    total = np.zeros(N_MELS, dtype=np.float64)
+    cross = np.zeros((N_MELS, N_MELS), dtype=np.float64)
     with torch.no_grad():
         for start in range(0, len(windows), batch_size):
             batch = torch.from_numpy(
@@ -249,7 +249,7 @@ def model_mahalanobis_scores(
     precision: np.ndarray,
     batch_size: int = 512,
 ) -> np.ndarray:
-    """Score each context window using a fitted temporal residual precision."""
+    """Score each context window using a fitted mel-bin residual precision."""
     torch, _, _ = _torch_components()
     model.eval()
     outputs: list[np.ndarray] = []
