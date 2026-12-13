@@ -68,7 +68,7 @@ type BaselineScoreResult = {
     persistence_candidate?: boolean;
     frame_summary?: Record<string, number>;
   };
-  generated_event?: { title: string; occurrence_count: number; deduplicated: boolean } | null;
+  generated_event?: { id: string; title: string; occurrence_count: number; deduplicated: boolean } | null;
 };
 
 type ScreeningDetail = ScreeningItem & {
@@ -251,6 +251,7 @@ function App() {
         throw new Error(data.message || "Recording failed the audio-quality gate.");
       }
       setBaselineResult(data);
+      if (data.generated_event?.id) setSelectedEventId(data.generated_event.id);
       setBaselineFile(null);
       const input = document.getElementById("baseline-audio-file") as HTMLInputElement | null;
       if (input) input.value = "";
