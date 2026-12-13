@@ -66,7 +66,7 @@ def log_mel_frames(samples: np.ndarray, sample_rate: int) -> np.ndarray:
         padded=True,
     )
     power = np.square(np.abs(spectrum))
-    mel_power = power.T @ mel_filterbank()
+    mel_power = power.T @ mel_filterbank().T
     return np.log(np.maximum(mel_power, 1e-10)).astype(np.float32)
 
 
