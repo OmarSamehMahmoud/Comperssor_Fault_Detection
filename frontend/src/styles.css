@@ -343,3 +343,24 @@ footer span{color:#2cae9e;padding:0 5px}
 .signature-validation-strip strong{display:block;color:#f0c98f;font-size:12px}
 .signature-validation-strip span{display:block;margin-top:6px;color:#d7c3a4;font-size:10px}
 @media(max-width:700px){.signature-library-controls{grid-template-columns:1fr}.signature-library-section .section-heading{display:block}.signature-library-section .section-heading .research-tag{display:inline-block;margin-top:10px}}
+
+
+.frequency-compare-panel{margin:18px 0 22px;padding:16px;border:1px solid #344b63;border-radius:10px;background:#101f30}
+.frequency-compare-panel>p,.frequency-compare-results>p{color:#a7bacd;font-size:10px;line-height:1.6}
+.frequency-compare-form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:14px}
+.frequency-compare-form>label,.frequency-geometry-group label{display:grid;gap:6px;color:#a9bbcd;font-size:10px}
+.frequency-compare-form input{width:100%;min-width:0;padding:9px;background:#0a1725;color:#e5eff9;border:1px solid #30465c;border-radius:6px;font:inherit}
+.frequency-compare-form input[type=file]{font-size:9px}
+.frequency-geometry-group{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding:12px;border:1px solid #2b4158;border-radius:8px}
+.frequency-geometry-group strong{grid-column:1/-1;color:#dce8f2;font-size:10px}
+.frequency-compare-form>button{justify-self:start}
+.frequency-compare-results{margin-top:14px;padding-top:12px;border-top:1px solid #2b4055}
+.frequency-comparison-table{overflow-x:auto;margin:12px 0}
+.frequency-comparison-table table{width:100%;border-collapse:collapse;font-size:9px}
+.frequency-comparison-table th,.frequency-comparison-table td{padding:9px;text-align:left;border-bottom:1px solid #293d52;white-space:nowrap}
+.frequency-comparison-table th{color:#8fa5bb;font-weight:600}
+.frequency-comparison-table td{color:#d2dfeb}
+.frequency-match{color:#e7c17f}.frequency-no-match{color:#92a5b9}
+.frequency-compare-results>small{display:block;color:#8297ad;font-size:9px;line-height:1.5}
+.frequency-warning{padding:9px;border:1px solid #705735;border-radius:6px;background:#302719;color:#f0c98f!important}
+@media(max-width:760px){.frequency-compare-form{grid-template-columns:1fr}.frequency-geometry-group{grid-template-columns:1fr 1fr}}
