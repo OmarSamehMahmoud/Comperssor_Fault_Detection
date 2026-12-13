@@ -40,6 +40,16 @@ class AssetCreate(BaseModel):
     serial_number: str | None = Field(default=None, max_length=120)
     location: str | None = Field(default=None, max_length=200)
     operating_status: str = "active"
+    application: str | None = Field(default=None, max_length=80)
+    construction: str | None = Field(default=None, max_length=80)
+    drive_type: str | None = Field(default=None, max_length=80)
+    stage_count: int | None = Field(default=None, ge=1, le=10)
+    rated_speed_rpm: float | None = Field(default=None, gt=0, le=200000)
+    observed_speed_rpm: float | None = Field(default=None, gt=0, le=200000)
+    microphone_type: str | None = Field(default=None, max_length=120)
+    microphone_position: str | None = Field(default=None, max_length=160)
+    microphone_distance_m: float | None = Field(default=None, gt=0, le=100)
+    sample_rate_hz: int | None = Field(default=None, ge=8000, le=384000)
 
 
 class EventCreate(BaseModel):
@@ -87,8 +97,30 @@ def _database(data_dir: Path) -> sqlite3.Connection:
         FOREIGN KEY(asset_id) REFERENCES assets(id),
         FOREIGN KEY(analysis_id) REFERENCES analyses(id)
     )""")
+    asset_columns = {
+        "application": "TEXT", "construction": "TEXT", "drive_type": "TEXT",
+        "stage_count": "INTEGER", "rated_speed_rpm": "REAL",
+        "observed_speed_rpm": "REAL", "microphone_type": "TEXT",
+        "microphone_position": "TEXT", "microphone_distance_m": "REAL",
+        "sample_rate_hz": "INTEGER",
+    }
+    existing_columns = {
+        row["name"] for row in connection.execute("PRAGMA table_info(assets)").fetchall()
+    }
+    for column, sql_type in asset_columns.items():
+        if column not in existing_columns:
+            connection.execute("ALTER TABLE assets ADD COLUMN " + column + " " + sql_type)
     connection.commit()
     return connection
+
+
+def _family_catalog() -> dict[str, Any]:
+    catalog_path = Path(__file__).resolve().parents[2] / "schemas" / "compressor_family_catalog.json"
+    try:
+        payload = json.loads(catalog_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise RuntimeError(f"Compressor family catalog is unavailable: {exc}") from exc
+    return {item["id"]: item for item in payload.get("families", [])}
 
 
 def create_app(data_dir: str | Path | None = None) -> FastAPI:
@@ -108,6 +140,38 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
     )
     app.state.data_dir = root
 
+    @app.get("/api/v1/compressor-families")
+    def list_compressor_families() -> dict[str, Any]:
+        catalog = _family_catalog()
+        return {
+            "items": [
+                {**family, "coverage": {
+                    "catalogued": True, "data_available": False,
+                    "baseline_trained": False, "anomaly_evaluated": False,
+                    "fault_classifier_trained": False,
+                    "fault_classifier_evaluated": False, "field_validated": False,
+                }}
+                for family in catalog.values()
+            ],
+            "count": len(catalog),
+            "note": "Catalog presence does not imply a trained or validated diagnostic model.",
+        }
+
+    @app.get("/api/v1/compressor-families/{family_id}")
+    def get_compressor_family(family_id: str) -> dict[str, Any]:
+        family = _family_catalog().get(family_id)
+        if family is None:
+            raise HTTPException(status_code=404, detail="Compressor family not found")
+        return {
+            **family,
+            "coverage": {
+                "catalogued": True, "data_available": False,
+                "baseline_trained": False, "anomaly_evaluated": False,
+                "fault_classifier_trained": False,
+                "fault_classifier_evaluated": False, "field_validated": False,
+            },
+        }
+
     @app.get("/api/v1/health", response_model=HealthResponse)
     def health() -> HealthResponse:
         return HealthResponse(
@@ -123,8 +187,11 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
         asset_id: str | None = Form(default=None),
     ) -> dict[str, Any]:
         family = compressor_family.strip().lower()
-        if not family or len(family) > 80:
-            raise HTTPException(status_code=422, detail="Invalid compressor_family")
+        if family not in _family_catalog():
+            raise HTTPException(
+                status_code=422,
+                detail={"message": "Unknown compressor_family", "supported_families": sorted(_family_catalog())},
+            )
         suffix = Path(file.filename or "").suffix.lower()
         if suffix not in ALLOWED_SUFFIXES:
             raise HTTPException(
@@ -296,6 +363,8 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
         status = payload.operating_status.strip().lower()
         if not name or not family:
             raise HTTPException(status_code=422, detail="name and compressor_family are required")
+        if family not in _family_catalog():
+            raise HTTPException(status_code=422, detail={"message": "Unknown compressor_family", "supported_families": sorted(_family_catalog())})
         if status not in {"active", "inactive", "maintenance"}:
             raise HTTPException(status_code=422, detail="Invalid operating_status")
         now = datetime.now(UTC).isoformat()
@@ -303,10 +372,23 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
             "id": str(uuid.uuid4()), "name": name, "compressor_family": family,
             "manufacturer": payload.manufacturer, "model": payload.model,
             "serial_number": payload.serial_number, "location": payload.location,
-            "operating_status": status, "created_at": now, "updated_at": now,
+            "operating_status": status, "application": payload.application,
+            "construction": payload.construction, "drive_type": payload.drive_type,
+            "stage_count": payload.stage_count, "rated_speed_rpm": payload.rated_speed_rpm,
+            "observed_speed_rpm": payload.observed_speed_rpm,
+            "microphone_type": payload.microphone_type,
+            "microphone_position": payload.microphone_position,
+            "microphone_distance_m": payload.microphone_distance_m,
+            "sample_rate_hz": payload.sample_rate_hz,
+            "created_at": now, "updated_at": now,
         }
+        columns = ", ".join(asset)
+        placeholders = ", ".join("?" for _ in asset)
         with closing(_database(root)) as connection:
-            connection.execute("INSERT INTO assets VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", tuple(asset.values()))
+            connection.execute(
+                "INSERT INTO assets (" + columns + ") VALUES (" + placeholders + ")",
+                tuple(asset.values()),
+            )
             connection.commit()
         return asset
 
@@ -327,7 +409,12 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
     @app.patch("/api/v1/assets/{asset_id}")
     def update_asset(asset_id: str, payload: dict[str, Any] = Body(...),  # noqa: B008
     ) -> dict[str, Any]:
-        allowed = {"name", "compressor_family", "manufacturer", "model", "serial_number", "location", "operating_status"}
+        allowed = {
+            "name", "compressor_family", "manufacturer", "model", "serial_number",
+            "location", "operating_status", "application", "construction", "drive_type",
+            "stage_count", "rated_speed_rpm", "observed_speed_rpm", "microphone_type",
+            "microphone_position", "microphone_distance_m", "sample_rate_hz",
+        }
         if not payload or set(payload) - allowed:
             raise HTTPException(status_code=422, detail="Provide supported asset fields only")
         updates = dict(payload)
@@ -338,6 +425,8 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
                     raise HTTPException(status_code=422, detail=f"{field} cannot be empty")
         if "operating_status" in updates and updates["operating_status"] not in {"active", "inactive", "maintenance"}:
             raise HTTPException(status_code=422, detail="Invalid operating_status")
+        if "compressor_family" in updates and updates["compressor_family"] not in _family_catalog():
+            raise HTTPException(status_code=422, detail="Unknown compressor_family")
         updates["updated_at"] = datetime.now(UTC).isoformat()
         assignments = ", ".join(f"{key} = ?" for key in updates)
         with closing(_database(root)) as connection:
