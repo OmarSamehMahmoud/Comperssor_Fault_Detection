@@ -40,3 +40,17 @@ A manual GitHub Actions workflow is available at **Actions → DCASE AirCompress
 - The report includes recording-level ROC-AUC, precision, sensitivity/recall, specificity, F1, accuracy, and a confusion matrix.
 
 **Important limitations:** this is a transparent classical baseline, not a deep-learning model. It screens for acoustic deviation; it does not identify named mechanical faults. The DCASE source/target domains are recording domains, not proof of distinct physical machines. The result must not be described as machine-disjoint generalization, validated field performance, or production readiness. A later real-world phase must collect healthy and independently confirmed fault recordings from multiple physical compressors, with one microphone and controlled operating-condition metadata.
+
+
+## Log-mel autoencoder comparison
+
+The optional research extra installs PyTorch:
+
+```powershell
+python -m pip install -e ".[research]"
+python scripts/dcase_logmel_autoencoder.py --download
+```
+
+This experiment implements a DCASE-shaped MLP autoencoder using 128-bin log-mel power features, five-frame concatenation (640 input dimensions), and a 128-128-8 bottleneck architecture. The model is trained only on normal recordings and scored using mean reconstruction MSE per original recording. The decision threshold is calibrated from the 95th percentile of training-normal recording scores.
+
+The implementation is inspired by the published DCASE baseline recipe but is independently implemented, not a verbatim port of the organizers' code. Its report and `dcase_logmel_autoencoder.pt` checkpoint are separate from the classical baseline. Compare ROC-AUC and the same recording-level metrics without tuning on evaluation labels. The DCASE paper describes both simple AE and selective Mahalanobis modes; this initial implementation evaluates the simple MSE mode only. See the [official DCASE Task 2 baseline description](https://dcase.community/challenge2024/task-first-shot-unsupervised-anomalous-sound-detection-for-machine-condition-monitoring) and [2024 challenge paper](https://zenodo.org/records/13871309).
