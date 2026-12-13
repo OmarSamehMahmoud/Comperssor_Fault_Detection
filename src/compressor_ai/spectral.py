@@ -2,6 +2,7 @@
 
 Band powers are descriptive signal measurements, not fault signatures.
 """
+
 from __future__ import annotations
 
 import numpy as np
