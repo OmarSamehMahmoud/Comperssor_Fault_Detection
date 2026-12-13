@@ -40,7 +40,9 @@ def test_iitk_import_builds_eight_state_mono_manifest(tmp_path):
     assert sum(record["condition"] == "fault" for record in records) == 7
     assert all(record["sample_rate"] == 16_000 for record in records)
     assert all(record["sample_rate_is_unverified"] for record in records)
-    assert all("resolve this discrepancy" in record["sample_rate_note"] for record in records)
+    assert all(
+        "resolve this discrepancy" in record["sample_rate_note"] for record in records
+    )
     assert all(record["channels"] == 1 for record in records)
     assert all(len(record["sha256"]) == 64 for record in records)
 
