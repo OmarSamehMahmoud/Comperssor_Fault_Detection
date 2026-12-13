@@ -471,3 +471,84 @@ def test_score_endpoint_rejects_model_family_mismatch(tmp_path):
         files={"file": ("new-recording.wav", wav_bytes(), "audio/wav")},
     )
     assert response.status_code == 422
+
+
+def test_live_monitoring_session_chunk_ingest_and_stop(tmp_path):
+    import json
+
+    from compressor_ai.registry import register_model
+    from compressor_ai.training import train_healthy_baseline
+
+    entries = []
+    for index, (machine, session, frequency) in enumerate(
+        [("machine-a", "session-1", 440), ("machine-a", "session-2", 441),
+         ("machine-b", "session-3", 439)]
+    ):
+        audio_path = tmp_path / f"live-healthy-{index}.wav"
+        sf.write(audio_path, 0.2 * np.sin(
+            2 * np.pi * frequency * np.arange(16000) / 8000
+        ), 8000)
+        entries.append({
+            "path": audio_path.name, "label": "healthy",
+            "compressor_family": "reciprocating", "operating_condition": "steady",
+            "machine_id": machine, "session_id": session,
+        })
+    manifest = tmp_path / "live-manifest.json"
+    manifest.write_text(json.dumps({"recordings": entries}), encoding="utf-8")
+    artifact = tmp_path / "live-baseline.json"
+    train_healthy_baseline(
+        manifest, artifact, expected_family="reciprocating",
+        expected_operating_condition="steady",
+    )
+    model = register_model(tmp_path / "model_registry.sqlite3", artifact)
+    client = TestClient(create_app(tmp_path))
+    asset = client.post(
+        "/api/v1/assets",
+        json={"name": "Live compressor", "compressor_family": "reciprocating"},
+    ).json()
+
+    created = client.post("/api/v1/live-sessions", json={
+        "asset_id": asset["id"], "model_id": model["id"],
+        "operating_condition": "steady", "sample_rate": 8000,
+    })
+    assert created.status_code == 201
+    session = created.json()
+    assert session["status"] == "running"
+    assert session["chunk_count"] == 0
+
+    conflict = client.post("/api/v1/live-sessions", json={
+        "asset_id": asset["id"], "model_id": model["id"],
+        "operating_condition": "steady", "sample_rate": 8000,
+    })
+    assert conflict.status_code == 409
+
+    chunk = client.post(
+        f"/api/v1/live-sessions/{session['id']}/chunks",
+        files={"file": ("chunk.wav", wav_bytes(duration_seconds=2.0), "audio/wav")},
+    )
+    assert chunk.status_code == 200
+    chunk_body = chunk.json()
+    assert chunk_body["sequence"] == 1
+    assert chunk_body["decision"]["status"] == "research_screening_only"
+    assert chunk_body["decision"]["fault_diagnosis"] is None
+
+    detail = client.get(f"/api/v1/live-sessions/{session['id']}")
+    assert detail.status_code == 200
+    assert detail.json()["chunk_count"] == 1
+    assert len(detail.json()["chunks"]) == 1
+
+    stopped = client.post(f"/api/v1/live-sessions/{session['id']}/stop")
+    assert stopped.status_code == 200
+    assert stopped.json()["status"] == "stopped"
+    after_stop = client.post(
+        f"/api/v1/live-sessions/{session['id']}/chunks",
+        files={"file": ("chunk.wav", wav_bytes(duration_seconds=2.0), "audio/wav")},
+    )
+    assert after_stop.status_code == 409
+
+
+def test_live_chunk_rejects_sample_rate_mismatch(tmp_path):
+    client = TestClient(create_app(tmp_path))
+    response = client.post("/api/v1/live-sessions/missing/chunks",
+        files={"file": ("chunk.wav", wav_bytes(duration_seconds=2.0), "audio/wav")})
+    assert response.status_code == 404
