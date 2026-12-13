@@ -21,7 +21,7 @@
 - [ ] Evaluation reports and reproducible experiment configs.
 
 ## Phase 3 — Known fault diagnosis
-- [ ] Evidence-backed fault taxonomy.
+- [x] Evidence-backed candidate fault taxonomy with unknown/open-set outcomes (not yet validated as diagnoses).
 - [ ] Family-specific supervised classifiers where labeled data is sufficient.
 - [ ] Open-set rejection and confidence calibration.
 - [ ] Confusion matrices and per-class metrics.
@@ -71,3 +71,11 @@ The platform track runs alongside the scientific validation track. A working UI 
 - [x] SQLite model registry with artifact identity and evaluation provenance.
 - [x] Passing evaluation moves a model to `eligible_for_review` only; manual approval remains required.
 - [ ] Human approval workflow, signed audit trail, rollback, and field validation.
+
+
+### Universal compressor coverage foundation
+- [x] Compressor mechanism family catalog and machine-readable family identifiers.
+- [x] Candidate fault taxonomy spanning mechanical, flow/process, lubrication, electrical, thermal, leakage, drive, and control-related acoustic conditions.
+- [x] Explicit unknown, out-of-distribution, insufficient-quality, insufficient-context, and inconclusive outcomes.
+- [ ] Implement asset profile validation and family/condition-aware model routing in the API.
+- [ ] Add family-specific datasets and independently evaluated models; catalog coverage alone is not model coverage.
