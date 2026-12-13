@@ -83,7 +83,7 @@ jobs:
           sha256sum data/iitk-source/AirCompressorDataset.zip
       - name: Audit license, all class folders, and WAV headers
         run: |
-          python scripts/audit_iitk_archive.py \
+          python -m compressor_ai.iitk_archive_audit \
             data/iitk-source/AirCompressorDataset.zip \
             --expected-per-class 225 \
             --output iitk-official-archive-audit.json
