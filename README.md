@@ -35,7 +35,12 @@ This first implementation is a transparent signal-processing baseline. It is not
 │   ├── DATASET_POLICY.md
 │   ├── DATASET_CATALOG.md
 │   └── ROADMAP.md
-├── frontend/\n│   ├── src/App.tsx\n│   ├── src/styles.css\n│   ├── package.json\n│   └── vite.config.ts\n├── src/compressor_ai/
+├── frontend/
+│   ├── src/App.tsx
+│   ├── src/styles.css
+│   ├── package.json
+│   └── vite.config.ts
+├── src/compressor_ai/
 │   ├── __init__.py
 │   ├── audio.py
 │   ├── features.py
