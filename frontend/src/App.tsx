@@ -521,7 +521,7 @@ function App() {
         </section>
         <section className="notice-panel">
           <div className="notice-icon">ⓘ</div>
-          <div><strong>Inspection is not a fault diagnosis</strong><p>Signal quality and DSP features are calculated and stored. Anomaly alerts and named fault diagnosis remain disabled until compressor-family models are trained and independently validated.</p></div>
+          <div><strong>Research screening is not a fault diagnosis</strong><p>Registered healthy baselines can flag persistent acoustic deviations for operator review. No named mechanical fault is inferred, and these research events are not production safety alarms.</p></div>
           <span className="research-tag">MODEL VALIDATION PENDING</span>
         </section>
         <footer>LOCAL-FIRST INDUSTRIAL AI <span>·</span> UNIVERSAL COMPRESSOR ACOUSTIC INTELLIGENCE</footer>
