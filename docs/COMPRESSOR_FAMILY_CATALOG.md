@@ -52,3 +52,8 @@ The application and construction fields are descriptors; they do not replace the
 - `field_validated`: validated on representative real assets and documented operating conditions.
 
 A catalog entry is not evidence of model coverage. The dashboard and API must expose these states separately.
+
+
+## Unclassified equipment
+
+Use `unclassified_compressor` when a source confirms that a recording is from a compressor but does not provide enough information to identify its mechanism. This identifier is for metadata and anomaly research only; it must not be routed to a family-specific fault classifier.
