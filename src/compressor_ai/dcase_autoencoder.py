@@ -177,6 +177,108 @@ def reconstruction_score(model: Any, windows: np.ndarray, batch_size: int = 512)
     return float(np.mean(np.concatenate(scores)))
 
 
+def residual_covariance_precision(
+    residual_windows: np.ndarray, ridge: float = 1e-4
+) -> np.ndarray:
+    """Estimate a regularized 5x5 covariance precision from 640-D AE residuals."""
+    if residual_windows.ndim != 2 or residual_windows.shape[1] != INPUT_DIM:
+        raise ValueError(f"Residual windows must have shape [N, {INPUT_DIM}]")
+    if residual_windows.shape[0] < 2:
+        raise ValueError("At least two residual windows are required")
+    residuals = residual_windows.reshape(-1, N_MELS, CONTEXT_FRAMES)
+    vectors = residuals.transpose(0, 1, 2).reshape(-1, CONTEXT_FRAMES)
+    covariance = np.cov(vectors, rowvar=False, ddof=1)
+    scale = max(float(np.trace(covariance) / CONTEXT_FRAMES), 1e-8)
+    covariance = covariance + np.eye(CONTEXT_FRAMES) * scale * ridge
+    return np.linalg.pinv(covariance, hermitian=True).astype(np.float64)
+
+
+def mahalanobis_scores_from_residuals(
+    residual_windows: np.ndarray, precision: np.ndarray
+) -> np.ndarray:
+    """Return one mean temporal Mahalanobis score for each 640-D context."""
+    if residual_windows.ndim != 2 or residual_windows.shape[1] != INPUT_DIM:
+        raise ValueError(f"Residual windows must have shape [N, {INPUT_DIM}]")
+    if precision.shape != (CONTEXT_FRAMES, CONTEXT_FRAMES):
+        raise ValueError(
+            f"Precision must have shape [{CONTEXT_FRAMES}, {CONTEXT_FRAMES}]"
+        )
+    residuals = residual_windows.reshape(-1, N_MELS, CONTEXT_FRAMES)
+    per_mel = np.einsum(
+        "nfi,ij,nfj->nf", residuals, precision, residuals, optimize=True
+    )
+    return np.maximum(np.mean(per_mel, axis=1), 0.0)
+
+
+def fit_model_residual_precision(
+    model: Any,
+    windows: np.ndarray,
+    batch_size: int = 512,
+    ridge: float = 1e-4,
+) -> np.ndarray:
+    """Fit a temporal residual precision matrix without storing all residuals."""
+    torch, _, _ = _torch_components()
+    if windows.ndim != 2 or windows.shape[1] != INPUT_DIM or len(windows) < 2:
+        raise ValueError(f"Windows must have shape [N, {INPUT_DIM}] with N >= 2")
+    model.eval()
+    count = 0
+    total = np.zeros(CONTEXT_FRAMES, dtype=np.float64)
+    cross = np.zeros((CONTEXT_FRAMES, CONTEXT_FRAMES), dtype=np.float64)
+    with torch.no_grad():
+        for start in range(0, len(windows), batch_size):
+            batch = torch.from_numpy(
+                windows[start : start + batch_size].astype(np.float32)
+            )
+            residual = (batch - model(batch)).cpu().numpy()
+            vectors = residual.reshape(-1, N_MELS, CONTEXT_FRAMES).reshape(
+                -1, CONTEXT_FRAMES
+            ).astype(np.float64)
+            count += len(vectors)
+            total += np.sum(vectors, axis=0)
+            cross += vectors.T @ vectors
+    covariance = (cross - np.outer(total, total) / count) / max(count - 1, 1)
+    covariance = (covariance + covariance.T) * 0.5
+    scale = max(float(np.trace(covariance) / CONTEXT_FRAMES), 1e-8)
+    covariance += np.eye(CONTEXT_FRAMES) * scale * ridge
+    return np.linalg.pinv(covariance, hermitian=True)
+
+
+def model_mahalanobis_scores(
+    model: Any,
+    windows: np.ndarray,
+    precision: np.ndarray,
+    batch_size: int = 512,
+) -> np.ndarray:
+    """Score each context window using a fitted temporal residual precision."""
+    torch, _, _ = _torch_components()
+    model.eval()
+    outputs: list[np.ndarray] = []
+    with torch.no_grad():
+        for start in range(0, len(windows), batch_size):
+            batch = torch.from_numpy(
+                windows[start : start + batch_size].astype(np.float32)
+            )
+            residual = (batch - model(batch)).cpu().numpy()
+            outputs.append(mahalanobis_scores_from_residuals(residual, precision))
+    return np.concatenate(outputs)
+
+
+def selective_mahalanobis_recording_score(
+    model: Any,
+    windows: np.ndarray,
+    source_precision: np.ndarray,
+    target_precision: np.ndarray,
+) -> float:
+    """Use the lower recording-level score from source/target residual models."""
+    source = float(
+        np.mean(model_mahalanobis_scores(model, windows, source_precision))
+    )
+    target = float(
+        np.mean(model_mahalanobis_scores(model, windows, target_precision))
+    )
+    return min(source, target)
+
+
 def windows_from_recordings(
     recordings: list[Path],
     max_windows_per_recording: int = 128,
