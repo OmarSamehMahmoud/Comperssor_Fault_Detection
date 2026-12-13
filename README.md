@@ -45,6 +45,7 @@ This first implementation is a transparent signal-processing baseline. It is not
 │   └── test_anomaly.py
 ├── schemas/dataset_manifest.schema.json
 ├── examples/dataset_manifest.template.json
+├── datasets/registry.json
 ├── pyproject.toml
 └── README.md
 ```
@@ -84,7 +85,7 @@ compressor-dataset inspect ./data/my_dataset --output ./reports/inspection.json
 compressor-dataset split ./data/manifest.json --output ./data/manifest.split.json --seed 42
 ```
 
-Inspection reports audio duration, sample-rate/channel distributions, and unreadable files. Manifest records preserve provenance, compressor family, pseudonymized machine/session IDs, condition labels, license, and optional checksums. The splitter keeps all recordings from one physical machine together and requires at least three machine groups. See [Dataset Policy](docs/DATASET_POLICY.md) and the [manifest template](examples/dataset_manifest.template.json).
+Inspection reports audio duration, sample-rate/channel distributions, and unreadable files. Manifest records preserve provenance, compressor family, pseudonymized machine/session IDs, condition labels, license, and optional checksums. The splitter keeps all recordings from one physical machine together and requires at least three machine groups. See [Dataset Policy](docs/DATASET_POLICY.md), the [dataset catalog](docs/DATASET_CATALOG.md), the [source registry](datasets/registry.json), and the [manifest template](examples/dataset_manifest.template.json).
 
 This tooling organizes and audits data; it does not certify labels, validate dataset licenses, or prove model performance.
 
