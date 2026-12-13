@@ -176,3 +176,52 @@ def test_asset_analysis_history_not_found(tmp_path):
     client = TestClient(create_app(tmp_path))
     response = client.get("/api/v1/assets/missing/analyses")
     assert response.status_code == 404
+
+
+
+def test_compressor_family_catalog_endpoint(tmp_path):
+    client = TestClient(create_app(tmp_path))
+    response = client.get("/api/v1/compressor-families")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["count"] >= 10
+    ids = {item["id"] for item in body["items"]}
+    assert {"reciprocating", "rotary_screw", "scroll", "centrifugal"} <= ids
+    assert all(item["coverage"]["catalogued"] for item in body["items"])
+    assert all(not item["coverage"]["field_validated"] for item in body["items"])
+
+
+def test_asset_profile_fields_persist(tmp_path):
+    client = TestClient(create_app(tmp_path))
+    response = client.post(
+        "/api/v1/assets",
+        json={
+            "name": "Plant screw compressor",
+            "compressor_family": "rotary_screw",
+            "application": "industrial_air",
+            "construction": "oil_injected",
+            "drive_type": "variable_speed",
+            "stage_count": 2,
+            "rated_speed_rpm": 3600,
+            "microphone_type": "measurement_microphone",
+            "microphone_position": "drive_end_bearing",
+            "microphone_distance_m": 0.25,
+            "sample_rate_hz": 48000,
+        },
+    )
+    assert response.status_code == 201
+    asset = response.json()
+    assert asset["application"] == "industrial_air"
+    assert asset["stage_count"] == 2
+    assert asset["sample_rate_hz"] == 48000
+    fetched = client.get("/api/v1/assets/" + asset["id"])
+    assert fetched.json()["microphone_position"] == "drive_end_bearing"
+
+
+def test_rejects_unknown_compressor_family(tmp_path):
+    client = TestClient(create_app(tmp_path))
+    response = client.post(
+        "/api/v1/assets",
+        json={"name": "Unknown unit", "compressor_family": "magic_compressor"},
+    )
+    assert response.status_code == 422
