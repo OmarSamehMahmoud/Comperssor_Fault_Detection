@@ -100,6 +100,13 @@ def _database(data_dir: Path) -> sqlite3.Connection:
         FOREIGN KEY(asset_id) REFERENCES assets(id),
         FOREIGN KEY(analysis_id) REFERENCES analyses(id)
     )""")
+    connection.execute("""CREATE TABLE IF NOT EXISTS screenings (
+        id TEXT PRIMARY KEY, created_at TEXT NOT NULL, asset_id TEXT,
+        model_id TEXT NOT NULL, compressor_family TEXT NOT NULL,
+        operating_condition TEXT NOT NULL, original_filename TEXT NOT NULL,
+        quality_json TEXT NOT NULL, decision_json TEXT NOT NULL,
+        FOREIGN KEY(asset_id) REFERENCES assets(id)
+    )""")
     asset_columns = {
         "application": "TEXT", "construction": "TEXT", "drive_type": "TEXT",
         "stage_count": "INTEGER", "rated_speed_rpm": "REAL",
@@ -312,6 +319,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
         model_id: str = Form(...),
         compressor_family: str = Form(...),
         operating_condition: str = Form(...),
+        asset_id: str | None = Form(default=None),
     ) -> dict[str, Any]:
         """Score a recording against an explicitly registered research baseline."""
         family = compressor_family.strip().lower()
@@ -351,6 +359,15 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail="Registered model not found") from exc
         if model["compressor_family"] != family:
             raise HTTPException(status_code=422, detail="Model compressor family mismatch")
+        if asset_id:
+            with closing(_database(root)) as connection:
+                asset_row = connection.execute(
+                    "SELECT compressor_family FROM assets WHERE id = ?", (asset_id,)
+                ).fetchone()
+            if asset_row is None:
+                raise HTTPException(status_code=404, detail="Asset not found")
+            if asset_row["compressor_family"] != family:
+                raise HTTPException(status_code=422, detail="compressor_family must match the selected asset")
         if model["operating_condition"] != condition:
             raise HTTPException(status_code=422, detail="Model operating condition mismatch")
         if model["status"] not in {"research_unvalidated", "eligible_for_review"}:
@@ -368,20 +385,85 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
         finally:
             temporary_path.unlink(missing_ok=True)
 
+        decision = {
+            **result,
+            "status": "research_screening_only",
+            "fault_diagnosis": None,
+            "message": (
+                "Acoustic deviation candidate only. This result is not a validated "
+                "fault diagnosis or production alarm."
+            ),
+        }
+        screening_id = str(uuid.uuid4())
+        created_at = datetime.now(UTC).isoformat()
+        quality_payload = quality.to_dict()
+        with closing(_database(root)) as connection:
+            connection.execute(
+                """INSERT INTO screenings (
+                    id, created_at, asset_id, model_id, compressor_family,
+                    operating_condition, original_filename, quality_json, decision_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    screening_id, created_at, asset_id, model_id, family, condition,
+                    Path(file.filename or "recording").name,
+                    json.dumps(quality_payload), json.dumps(decision),
+                ),
+            )
+            connection.commit()
+
         return {
+            "screening_id": screening_id,
+            "created_at": created_at,
+            "asset_id": asset_id,
             "model_id": model_id,
             "model_status": model["status"],
-            "quality": quality.to_dict(),
-            "decision": {
-                **result,
-                "status": "research_screening_only",
-                "fault_diagnosis": None,
-                "message": (
-                    "Acoustic deviation candidate only. This result is not a validated "
-                    "fault diagnosis or production alarm."
-                ),
-            },
+            "quality": quality_payload,
+            "decision": decision,
         }
+
+    @app.get("/api/v1/screenings")
+    def list_screenings(limit: int = 50) -> dict[str, Any]:
+        if not 1 <= limit <= 200:
+            raise HTTPException(status_code=422, detail="limit must be between 1 and 200")
+        with closing(_database(root)) as connection:
+            rows = connection.execute(
+                """SELECT id, created_at, asset_id, model_id, compressor_family,
+                          operating_condition, original_filename
+                   FROM screenings ORDER BY created_at DESC LIMIT ?""",
+                (limit,),
+            ).fetchall()
+        return {"items": [dict(row) for row in rows], "count": len(rows)}
+
+    @app.get("/api/v1/screenings/{screening_id}")
+    def get_screening(screening_id: str) -> dict[str, Any]:
+        with closing(_database(root)) as connection:
+            row = connection.execute(
+                "SELECT * FROM screenings WHERE id = ?", (screening_id,)
+            ).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="Screening not found")
+        result = dict(row)
+        result["quality"] = json.loads(result.pop("quality_json"))
+        result["decision"] = json.loads(result.pop("decision_json"))
+        return result
+
+    @app.get("/api/v1/assets/{asset_id}/screenings")
+    def list_asset_screenings(asset_id: str, limit: int = 100) -> dict[str, Any]:
+        if not 1 <= limit <= 200:
+            raise HTTPException(status_code=422, detail="limit must be between 1 and 200")
+        with closing(_database(root)) as connection:
+            asset = connection.execute(
+                "SELECT id FROM assets WHERE id = ?", (asset_id,)
+            ).fetchone()
+            if asset is None:
+                raise HTTPException(status_code=404, detail="Asset not found")
+            rows = connection.execute(
+                """SELECT id, created_at, asset_id, model_id, compressor_family,
+                          operating_condition, original_filename
+                   FROM screenings WHERE asset_id = ? ORDER BY created_at DESC LIMIT ?""",
+                (asset_id, limit),
+            ).fetchall()
+        return {"items": [dict(row) for row in rows], "count": len(rows)}
 
     @app.get("/api/v1/analyses")
     def list_analyses(limit: int = 50) -> dict[str, Any]:
