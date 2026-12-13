@@ -25,6 +25,7 @@ from dcase_air_compressor import (
 
 from compressor_ai.dcase_autoencoder import (
     AETrainingConfig,
+    N_MELS,
     _torch_components,
     context_windows,
     fit_model_residual_precision,
@@ -165,7 +166,7 @@ def run_autoencoder(
         "selective_mahalanobis": {
             "threshold": mahalanobis_threshold,
             "metrics": mahalanobis_metrics,
-            "covariance_dimensions": 5,
+            "covariance_dimensions": N_MELS,
             "covariance_domains": ["source", "target"],
             "score_rule": (
                 "minimum of source-precision and target-precision "
