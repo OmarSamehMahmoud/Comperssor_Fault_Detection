@@ -6,6 +6,7 @@ not a multi-family compressor diagnostic model or a validated fault classifier.
 from __future__ import annotations
 
 import argparse
+import csv
 import hashlib
 import json
 import math
@@ -30,6 +31,10 @@ TEST_URL = (
 )
 TRAIN_MD5 = "70990359b788d61af1267da176ae0832"
 TEST_MD5 = "5a4a326e864592be0e7125676dec46f8"
+GROUND_TRUTH_URL = (
+    "https://raw.githubusercontent.com/nttcslab/dcase2024_task2_evaluator/"
+    "main/ground_truth_data/ground_truth_AirCompressor_section_00_test.csv"
+)
 LICENSE = "CC BY-NC-SA 4.0"
 SCHEMA = "compressor-ai-dcase-air-compressor/v1"
 
@@ -83,14 +88,31 @@ def find_audio_dir(root: Path, split: str) -> Path:
     return candidates[0]
 
 
-def recording_label(path: Path) -> int:
-    tokens = path.stem.casefold().replace("-", "_").split("_")
-    if "anomaly" in tokens or "abnormal" in tokens:
-        return 1
-    if "normal" in tokens or "healthy" in tokens:
-        return 0
-    raise ValueError(f"Cannot infer official normal/anomaly label from filename: {path.name}")
+def read_ground_truth(path: Path) -> dict[str, int]:
+    labels: dict[str, int] = {}
+    with path.open("r", encoding="utf-8", newline="") as stream:
+        for row in csv.reader(stream):
+            if len(row) != 2:
+                raise ValueError(f"Invalid ground-truth row: {row}")
+            filename, raw_label = row[0].strip(), row[1].strip()
+            if not filename.lower().endswith(".wav") or raw_label not in {"0", "1"}:
+                raise ValueError(f"Invalid ground-truth entry: {row}")
+            if filename in labels:
+                raise ValueError(f"Duplicate ground-truth filename: {filename}")
+            labels[filename] = int(raw_label)
+    if not labels:
+        raise ValueError("Official ground-truth file is empty")
+    return labels
 
+
+def download_ground_truth(destination: Path) -> None:
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    request = urllib.request.Request(
+        GROUND_TRUTH_URL, headers={"User-Agent": "compressor-ai/0.1"}
+    )
+    with urllib.request.urlopen(request, timeout=60) as response:
+        destination.write_bytes(response.read())
+    read_ground_truth(destination)
 
 def recording_features(path: Path) -> tuple[np.ndarray, tuple[str, ...]]:
     audio = load_audio(path)
@@ -151,13 +173,25 @@ def classification_metrics(labels: list[int], predictions: list[int]) -> dict[st
     }
 
 
-def run_pipeline(train_dir: Path, test_dir: Path, output_dir: Path) -> dict[str, Any]:
+def run_pipeline(
+    train_dir: Path, test_dir: Path, ground_truth_path: Path, output_dir: Path
+) -> dict[str, Any]:
     train_files = sorted(train_dir.rglob("*.wav"))
     test_files = sorted(test_dir.rglob("*.wav"))
     if len(train_files) < 2 or len(test_files) < 2:
         raise ValueError("Training and test directories must each contain WAV recordings")
-    if any(recording_label(path) != 0 for path in train_files):
+    if any("_normal_" not in path.stem.casefold() for path in train_files):
         raise ValueError("DCASE training split must contain normal recordings only")
+    ground_truth = read_ground_truth(ground_truth_path)
+    test_by_name = {path.name: path for path in test_files}
+    if set(test_by_name) != set(ground_truth):
+        missing = sorted(set(test_by_name) - set(ground_truth))
+        extra = sorted(set(ground_truth) - set(test_by_name))
+        raise ValueError(
+            f"Test files do not match official ground truth; missing labels={missing[:5]}, "
+            f"unknown labels={extra[:5]}"
+        )
+    test_files = [test_by_name[name] for name in sorted(ground_truth)]
 
     matrices: list[np.ndarray] = []
     names_expected: tuple[str, ...] | None = None
@@ -187,7 +221,7 @@ def run_pipeline(train_dir: Path, test_dir: Path, output_dir: Path) -> dict[str,
         raise ValueError("Training threshold is not finite")
     detector.threshold = max(threshold, 1e-8)
 
-    labels = [recording_label(path) for path in test_files]
+    labels = [ground_truth[path.name] for path in test_files]
     scores = [recording_score(path, detector, names_expected) for path in test_files]
     predictions = [int(score >= detector.threshold) for score in scores]
     metrics = classification_metrics(labels, predictions)
@@ -206,6 +240,7 @@ def run_pipeline(train_dir: Path, test_dir: Path, output_dir: Path) -> dict[str,
             "test_archive_md5": TEST_MD5,
             "training_record": "https://zenodo.org/records/11259435",
             "evaluation_record": "https://zenodo.org/records/11363076",
+            "ground_truth_source": GROUND_TRUTH_URL,
         },
         "protocol": {
             "split_unit": "original_recording",
@@ -279,9 +314,14 @@ def main() -> None:
         download_verified(TEST_URL, test_zip, TEST_MD5)
         safe_extract(train_zip, data_root / "train_extract")
         safe_extract(test_zip, data_root / "test_extract")
+    ground_truth_path = (
+        data_root / "ground_truth" / "ground_truth_AirCompressor_section_00_test.csv"
+    )
+    if args.download or not ground_truth_path.is_file():
+        download_ground_truth(ground_truth_path)
     train_dir = find_audio_dir(data_root / "train_extract", "train")
     test_dir = find_audio_dir(data_root / "test_extract", "test")
-    report = run_pipeline(train_dir, test_dir, args.output_dir.resolve())
+    report = run_pipeline(train_dir, test_dir, ground_truth_path, args.output_dir.resolve())
     print(json.dumps(report["metrics"], indent=2))
     print(f"Report: {args.output_dir.resolve() / 'dcase_air_compressor_report.json'}")
 
