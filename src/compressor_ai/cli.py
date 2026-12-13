@@ -102,8 +102,11 @@ def main() -> None:
             folds=args.folds,
         )
         for name, metrics in report["models"].items():
-            print(f"{name}: macro-F1={metrics[chr(109)+chr(97)+chr(99)+chr(114)+chr(111)+chr(95)+chr(102)+chr(49)]:.4f}, balanced-accuracy={metrics[chr(98)+chr(97)+chr(108)+chr(97)+chr(110)+chr(99)+chr(101)+chr(100)+chr(95)+chr(97)+chr(99)+chr(99)+chr(117)+chr(114)+chr(97)+chr(99)+chr(121)]:.4f}")
-        print(f"Report: {args.output_dir / chr(105)+chr(105)+chr(116)+chr(107)+chr(95)+chr(102)+chr(101)+chr(97)+chr(116)+chr(117)+chr(114)+chr(101)+chr(95)+chr(98)+chr(101)+chr(110)+chr(99)+chr(104)+chr(109)+chr(97)+chr(114)+chr(107)+chr(46)+chr(106)+chr(115)+chr(111)+chr(110)}")
+            macro_f1 = metrics["macro_f1"]
+            balanced_accuracy = metrics["balanced_accuracy"]
+            print(f"{name}: macro-F1={macro_f1:.4f}, balanced-accuracy={balanced_accuracy:.4f}")
+        report_path = args.output_dir / "iitk_feature_benchmark.json"
+        print(f"Report: {report_path}")
         return
     if args.command == "validate":
         if args.verify_files and args.dataset_root is None:
