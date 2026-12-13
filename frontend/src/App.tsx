@@ -512,6 +512,7 @@ function App() {
     (item) => item.severity === "critical" && item.status !== "resolved",
   ).length;
   const activeAssets = assets.filter((item) => item.operating_status === "active").length;
+  const latestTemporalSummary = liveChunks.at(-1)?.temporal_summary;
 
   return (
     <div className="app-shell">
@@ -672,16 +673,16 @@ function App() {
           </div>
           {liveError && <div className="live-error" role="alert">{liveError}</div>}
           {liveSession && <div className="live-session-meta"><span>Session <strong>{liveSession.id.slice(0, 8)}…</strong></span><span>Sample rate <strong>{(liveSession.sample_rate / 1000).toFixed(1)} kHz</strong></span><span>Chunks processed <strong>{liveSession.chunk_count}</strong></span><span>State <strong>{liveSession.status}</strong></span></div>}
-          {liveChunks[liveChunks.length - 1]?.temporal_summary && <div className="live-temporal-summary">
+          {latestTemporalSummary && <div className="live-temporal-summary">
             <span className="eyebrow">ROLLING TEMPORAL SCREEN</span>
-            <strong>{liveChunks[liveChunks.length - 1].temporal_summary.state.replaceAll("_", " ")}</strong>
+            <strong>{latestTemporalSummary.state.replaceAll("_", " ")}</strong>
             <div className="live-session-meta">
-              <span>Flagged windows <strong>{(liveChunks[liveChunks.length - 1].temporal_summary.flagged_chunk_ratio * 100).toFixed(0)}%</strong></span>
-              <span>Consecutive <strong>{liveChunks[liveChunks.length - 1].temporal_summary.consecutive_flagged_chunks}</strong></span>
-              <span>Latest score <strong>{liveChunks[liveChunks.length - 1].temporal_summary.latest_score?.toFixed(2) ?? "—"}</strong></span>
-              <span>Score trend <strong>{liveChunks[liveChunks.length - 1].temporal_summary.score_slope_per_chunk.toFixed(3)} / chunk</strong></span>
+              <span>Flagged windows <strong>{(latestTemporalSummary.flagged_chunk_ratio * 100).toFixed(0)}%</strong></span>
+              <span>Consecutive <strong>{latestTemporalSummary.consecutive_flagged_chunks}</strong></span>
+              <span>Latest score <strong>{latestTemporalSummary.latest_score?.toFixed(2) ?? "—"}</strong></span>
+              <span>Score trend <strong>{latestTemporalSummary.score_slope_per_chunk.toFixed(3)} / chunk</strong></span>
             </div>
-            <p>{liveChunks[liveChunks.length - 1].temporal_summary.interpretation}</p>
+            <p>{latestTemporalSummary.interpretation}</p>
           </div>}
           <div className="live-chunk-list">
             <div className="live-chunk-heading"><strong>Recent live windows</strong><span>{liveChunks.length} shown</span></div>
