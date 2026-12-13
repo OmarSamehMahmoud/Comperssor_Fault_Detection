@@ -6,7 +6,12 @@ import argparse
 import json
 from pathlib import Path
 
-from compressor_ai.datasets import (\n    assign_group_splits,\n    inspect_dataset,\n    load_manifest,\n    save_manifest,\n)
+from compressor_ai.datasets import (
+    assign_group_splits,
+    inspect_dataset,
+    load_manifest,
+    save_manifest,
+)
 
 
 def main() -> None:
