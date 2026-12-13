@@ -96,6 +96,8 @@ curl -X POST "http://127.0.0.1:8000/api/v1/audio/analyze" \
 
 The API currently returns `analysis_only`: it does not claim anomaly detection or named fault diagnosis because no validated compressor-specific model is configured yet. Uploads are limited to 25 MiB and 60 seconds. Data is stored under `./var/compressor_ai` by default; set `COMPRESSOR_AI_DATA_DIR` to change the location.
 
+The platform API also provides an asset registry (`POST/GET/PATCH /api/v1/assets`) and an event inbox (`POST/GET/PATCH /api/v1/events`). Events support `open`, `acknowledged`, `investigating`, and `resolved` states, with `low`, `medium`, `high`, and `critical` severity. Events can link to an asset and/or a stored analysis; they represent investigation workflow and do not imply a confirmed fault.
+
 ## Dataset and validation principles
 
 - Keep original recordings immutable and record their provenance, equipment type, operating state, microphone, distance, sample rate, and fault-label evidence.
