@@ -522,13 +522,24 @@ def test_live_monitoring_session_chunk_ingest_and_stop(tmp_path):
     })
     assert conflict.status_code == 409
 
+    invalid_metadata = client.post(
+        f"/api/v1/live-sessions/{session['id']}/chunks",
+        data={"rpm": "0", "load_percent": "150"},
+        files={"file": ("chunk.wav", wav_bytes(duration_seconds=2.0), "audio/wav")},
+    )
+    assert invalid_metadata.status_code == 422
+
     chunk = client.post(
         f"/api/v1/live-sessions/{session['id']}/chunks",
+        data={"rpm": "1800", "load_percent": "65"},
         files={"file": ("chunk.wav", wav_bytes(duration_seconds=2.0), "audio/wav")},
     )
     assert chunk.status_code == 200
     chunk_body = chunk.json()
     assert chunk_body["sequence"] == 1
+    assert chunk_body["rpm"] == 1800
+    assert chunk_body["load_percent"] == 65
+    assert chunk_body["temporal_summary"]["observed_chunks"] == 1
     assert chunk_body["decision"]["status"] == "research_screening_only"
     assert chunk_body["decision"]["fault_diagnosis"] is None
 
