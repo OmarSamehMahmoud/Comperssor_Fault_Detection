@@ -91,11 +91,11 @@ The 64-band Log-Mel summary + RBF-SVM produced:
 - Balanced accuracy: **0.9972**
 - Macro-F1: **0.9972**
 - Grouped 5-fold training CV Macro-F1: **1.0000 ± 0.0000**
-- Test errors: **1 of 360 recordings**
+- Test errors: **1 of 360 recordings** (one non-return-valve sample was classified as leaking-inlet-valve; the other 359 were correct)
 
 The model and JSON report are available in the `iitk-logmel-audio-baseline` artifact from CI run #461: https://github.com/OmarSamehMahmoud/Comperssor_Fault_Detection/actions/runs/49170996540/artifacts/16700301453
 
-**Interpretation warning:** exact-hash grouping prevents byte-identical recordings from crossing partitions, but it does not detect near-duplicates or shared acquisition sessions. All recordings still come from one physical compressor, with no published session IDs or microphone-position metadata. These scores therefore remain exploratory within-dataset results; they do not establish generalization to independent sessions, unseen compressors, other compressor families, or field installations. Obtain independently recorded machines and session metadata before treating this as validated diagnostic performance.
+**Interpretation warning:** exact-hash grouping prevents byte-identical recordings from crossing partitions, but it does not detect near-duplicates or shared acquisition sessions. All recordings still come from one physical compressor, with no published session IDs or microphone-position metadata. Near-duplicate audio content has not yet been screened, so the one-sample error and high scores should be independently reproduced. These scores therefore remain exploratory within-dataset results; they do not establish generalization to independent sessions, unseen compressors, other compressor families, or field installations. Obtain independently recorded machines and session metadata before treating this as validated diagnostic performance.
 
 ## Current decision
 
