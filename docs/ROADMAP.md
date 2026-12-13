@@ -63,3 +63,11 @@ The platform track runs alongside the scientific validation track. A working UI 
 - [x] JSON artifacts with source hashes and artifact integrity verification.
 - [x] Research-only deviation scoring; no named fault outputs or production approval.
 - [ ] Independent holdout evaluation by machine/session before deployment.
+
+
+### Model registry and holdout evaluation
+- [x] Machine-disjoint holdout evaluation for healthy-vs-abnormal acoustic screening.
+- [x] Fixed-threshold metrics: sensitivity, specificity, precision, F1, and balanced accuracy.
+- [x] SQLite model registry with artifact identity and evaluation provenance.
+- [x] Passing evaluation moves a model to `eligible_for_review` only; manual approval remains required.
+- [ ] Human approval workflow, signed audit trail, rollback, and field validation.
