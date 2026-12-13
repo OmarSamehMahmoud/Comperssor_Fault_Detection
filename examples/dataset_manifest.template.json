@@ -1,0 +1,29 @@
+[
+  {
+    "sample_id": "replace-with-unique-id",
+    "relative_path": "audio/replace-with-recording.wav",
+    "dataset_id": "replace-with-dataset-id",
+    "compressor_family": "reciprocating",
+    "compressor_type": "air compressor",
+    "manufacturer": null,
+    "model": null,
+    "machine_id": "pseudonym-machine-001",
+    "session_id": "pseudonym-session-001",
+    "condition": "uncertain",
+    "fault_label": null,
+    "label_confidence": null,
+    "label_evidence": null,
+    "source": "replace-with-source-and-attribution",
+    "source_url": null,
+    "license": "REPLACE_WITH_VERIFIED_LICENSE",
+    "recorded_at": null,
+    "microphone": null,
+    "microphone_distance_m": null,
+    "operating_state": null,
+    "rpm": null,
+    "load": null,
+    "pressure": null,
+    "sha256": null,
+    "split": null
+  }
+]
