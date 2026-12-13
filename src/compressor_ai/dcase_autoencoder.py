@@ -193,19 +193,17 @@ def residual_covariance_precision(
     return np.linalg.pinv(covariance, hermitian=True).astype(np.float64)
 
 
-def mahalanobis_scores_from_residuals(
+def mahalanobis_score_from_residuals(
     residual_windows: np.ndarray, precision: np.ndarray
-) -> np.ndarray:
-    """Return one mean frame-wise Mahalanobis score per five-frame context."""
+) -> float:
+    """Match DCASE's mean pairwise residual score for one recording."""
     if residual_windows.ndim != 2 or residual_windows.shape[1] != INPUT_DIM:
         raise ValueError(f"Residual windows must have shape [N, {INPUT_DIM}]")
     if precision.shape != (N_MELS, N_MELS):
         raise ValueError(f"Precision must have shape [{N_MELS}, {N_MELS}]")
-    residuals = residual_windows.reshape(-1, CONTEXT_FRAMES, N_MELS)
-    per_frame = np.einsum(
-        "nfi,ij,nfj->nf", residuals, precision, residuals, optimize=True
-    )
-    return np.maximum(np.mean(per_frame, axis=1), 0.0)
+    residual_vectors = residual_windows.reshape(-1, N_MELS).astype(np.float64)
+    mean_residual = np.mean(residual_vectors, axis=0)
+    return max(float(mean_residual @ precision @ mean_residual), 0.0)
 
 
 def fit_model_residual_precision(
@@ -228,11 +226,7 @@ def fit_model_residual_precision(
                 windows[start : start + batch_size].astype(np.float32)
             )
             residual = (batch - model(batch)).cpu().numpy()
-            vectors = (
-                residual.reshape(-1, CONTEXT_FRAMES, N_MELS)
-                .reshape(-1, N_MELS)
-                .astype(np.float64)
-            )
+            vectors = residual.reshape(-1, N_MELS).astype(np.float64)
             count += len(vectors)
             total += np.sum(vectors, axis=0)
             cross += vectors.T @ vectors
@@ -243,24 +237,30 @@ def fit_model_residual_precision(
     return np.linalg.pinv(covariance, hermitian=True)
 
 
-def model_mahalanobis_scores(
+def model_mahalanobis_recording_score(
     model: Any,
     windows: np.ndarray,
     precision: np.ndarray,
     batch_size: int = 512,
-) -> np.ndarray:
-    """Score each context window using a fitted mel-bin residual precision."""
+) -> float:
+    """Score one recording using DCASE's recording-level residual aggregation."""
     torch, _, _ = _torch_components()
     model.eval()
-    outputs: list[np.ndarray] = []
+    total = np.zeros(N_MELS, dtype=np.float64)
+    count = 0
     with torch.no_grad():
         for start in range(0, len(windows), batch_size):
             batch = torch.from_numpy(
                 windows[start : start + batch_size].astype(np.float32)
             )
             residual = (batch - model(batch)).cpu().numpy()
-            outputs.append(mahalanobis_scores_from_residuals(residual, precision))
-    return np.concatenate(outputs)
+            vectors = residual.reshape(-1, N_MELS).astype(np.float64)
+            total += np.sum(vectors, axis=0)
+            count += len(vectors)
+    if count == 0:
+        raise ValueError("At least one context window is required")
+    mean_residual = total / count
+    return max(float(mean_residual @ precision @ mean_residual), 0.0)
 
 
 def selective_mahalanobis_recording_score(
@@ -269,13 +269,9 @@ def selective_mahalanobis_recording_score(
     source_precision: np.ndarray,
     target_precision: np.ndarray,
 ) -> float:
-    """Use the lower recording-level score from source/target residual models."""
-    source = float(
-        np.mean(model_mahalanobis_scores(model, windows, source_precision))
-    )
-    target = float(
-        np.mean(model_mahalanobis_scores(model, windows, target_precision))
-    )
+    """Use the lower source/target Mahalanobis score for one recording."""
+    source = model_mahalanobis_recording_score(model, windows, source_precision)
+    target = model_mahalanobis_recording_score(model, windows, target_precision)
     return min(source, target)
 
 
