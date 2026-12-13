@@ -19,7 +19,6 @@ from compressor_ai.dcase_autoencoder import (
 )
 from dcase_air_compressor import (
     LICENSE,
-    SCHEMA,
     TEST_MD5,
     TEST_URL,
     TRAIN_MD5,
@@ -32,6 +31,7 @@ from dcase_air_compressor import (
     roc_auc,
     safe_extract,
 )
+from compressor_ai.dcase_autoencoder import _torch_components
 
 
 def score_recording(path: Path, model: Any) -> float:
@@ -76,7 +76,7 @@ def run_autoencoder(
         **classification_metrics(labels, predictions),
     }
     output_dir.mkdir(parents=True, exist_ok=True)
-    torch, _, _ = __import__("compressor_ai.dcase_autoencoder", fromlist=["_torch_components"])._torch_components()
+    torch, _, _ = _torch_components()
     torch.save(model.state_dict(), output_dir / "dcase_logmel_autoencoder.pt")
     report: dict[str, Any] = {
         "schema": "compressor-ai-dcase-logmel-ae/v1",
