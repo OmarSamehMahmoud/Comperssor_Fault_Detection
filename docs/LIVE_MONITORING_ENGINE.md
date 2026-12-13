@@ -62,7 +62,8 @@ Only one running session is permitted per asset. A stopped session cannot accept
 - The selected model must match the asset's compressor family and operating condition.
 - Only models with the current research-screening eligible statuses can start a session.
 - Every chunk is evaluated independently against the registered baseline; a separate research-only temporal aggregator summarizes recent chunk scores. It also reports whether RPM/load stayed within coarse heuristic tolerances over the recent window (RPM spread up to 5%; load spread up to 5 percentage points).
-- RPM/load stability is only a context-quality indicator. The model does not normalize spectral features for speed/load and does not yet compare against dedicated RPM/load-binned baselines. If operating context changes, treat the acoustic comparison as confounded and collect comparable-condition baselines.
+- RPM/load stability is only a context-quality indicator. If RPM spread exceeds 5% or load spread exceeds 5 percentage points in the recent window while a deviation candidate is present, the temporal state becomes `operating_context_changed_review` rather than a persistent/gradual candidate. These are provisional heuristics, not validated thresholds.
+- The model does not normalize spectral features for speed/load and does not yet compare against dedicated RPM/load-binned baselines. If operating context changes, treat the acoustic comparison as confounded and collect comparable-condition baselines.
 - Results are research screening outputs. A deviation is not a named mechanical fault, proof of damage, or production safety alarm.
 - Unknown sounds must remain unknown/anomalous candidates; do not map them to a named fault without labeled, representative, independently evaluated data.
 - Microphone position, distance, gain, sample rate, speed, load, and environmental noise can change the measured features. Record and control these conditions during data collection.
