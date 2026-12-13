@@ -4,7 +4,7 @@
 
 The API now supports a persistent live-monitoring session that accepts sequential WAV/PCM chunks. Each accepted chunk passes the audio-quality gate and is scored against the session's registered healthy-baseline model. The session records sequence numbers, timestamps, duration, quality results, and research-screening output.
 
-The dashboard includes browser microphone capture and sends chunks to this API. A USB microphone or audio interface can be selected through the browser/operating system. Capture requires localhost or HTTPS and explicit browser permission. This is not a certified industrial monitoring/alarm system.
+The dashboard includes browser microphone capture and sends chunks to this API. A USB microphone or audio interface can be selected through the browser/operating system. Capture requires localhost or HTTPS and explicit browser permission. Optional RPM/load values can be updated while capture is running; the current values are attached to the next uploaded audio chunk. This is not a certified industrial monitoring/alarm system.
 
 ## Start the API
 
