@@ -225,3 +225,91 @@ def test_rejects_unknown_compressor_family(tmp_path):
         json={"name": "Unknown unit", "compressor_family": "magic_compressor"},
     )
     assert response.status_code == 422
+
+
+
+def test_score_endpoint_uses_registered_matching_baseline(tmp_path):
+    import json
+
+    from compressor_ai.registry import register_model
+    from compressor_ai.training import train_healthy_baseline
+
+    entries = []
+    for index, (machine, session, frequency) in enumerate(
+        [("machine-a", "session-1", 440), ("machine-a", "session-2", 441),
+         ("machine-b", "session-3", 439)]
+    ):
+        audio_path = tmp_path / f"healthy-{index}.wav"
+        sf.write(audio_path, 0.2 * np.sin(
+            2 * np.pi * frequency * np.arange(16000) / 8000
+        ), 8000)
+        entries.append({
+            "path": audio_path.name, "label": "healthy",
+            "compressor_family": "reciprocating", "operating_condition": "steady",
+            "machine_id": machine, "session_id": session,
+        })
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"recordings": entries}), encoding="utf-8")
+    artifact = tmp_path / "models" / "baseline.json"
+    train_healthy_baseline(
+        manifest, artifact, expected_family="reciprocating",
+        expected_operating_condition="steady",
+    )
+    model = register_model(tmp_path / "model_registry.sqlite3", artifact)
+
+    client = TestClient(create_app(tmp_path))
+    response = client.post(
+        "/api/v1/audio/score",
+        data={
+            "model_id": model["id"], "compressor_family": "reciprocating",
+            "operating_condition": "steady",
+        },
+        files={"file": ("new-recording.wav", wav_bytes(), "audio/wav")},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["decision"]["status"] == "research_screening_only"
+    assert body["decision"]["fault_diagnosis"] is None
+    assert body["decision"]["status"] != "healthy"
+
+
+def test_score_endpoint_rejects_model_family_mismatch(tmp_path):
+    import json
+
+    from compressor_ai.registry import register_model
+    from compressor_ai.training import train_healthy_baseline
+
+    entries = []
+    for index, (machine, session) in enumerate(
+        [("machine-a", "session-1"), ("machine-a", "session-2"),
+         ("machine-b", "session-3")]
+    ):
+        audio_path = tmp_path / f"healthy-{index}.wav"
+        sf.write(audio_path, 0.2 * np.sin(
+            2 * np.pi * 440 * np.arange(16000) / 8000
+        ), 8000)
+        entries.append({
+            "path": audio_path.name, "label": "healthy",
+            "compressor_family": "reciprocating", "operating_condition": "steady",
+            "machine_id": machine, "session_id": session,
+        })
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"recordings": entries}), encoding="utf-8")
+    artifact = tmp_path / "baseline.json"
+    train_healthy_baseline(
+        manifest, artifact, expected_family="reciprocating",
+        expected_operating_condition="steady",
+    )
+    model = register_model(tmp_path / "model_registry.sqlite3", artifact)
+
+    client = TestClient(create_app(tmp_path))
+    response = client.post(
+        "/api/v1/audio/score",
+        data={
+            "model_id": model["id"], "compressor_family": "scroll",
+            "operating_condition": "steady",
+        },
+        files={"file": ("new-recording.wav", wav_bytes(), "audio/wav")},
+    )
+    assert response.status_code == 422
