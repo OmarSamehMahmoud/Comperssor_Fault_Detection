@@ -547,7 +547,7 @@ def test_live_monitoring_session_chunk_ingest_and_stop(tmp_path):
     assert after_stop.status_code == 409
 
 
-def test_live_chunk_rejects_sample_rate_mismatch(tmp_path):
+def test_live_chunk_rejects_unknown_session(tmp_path):
     client = TestClient(create_app(tmp_path))
     response = client.post("/api/v1/live-sessions/missing/chunks",
         files={"file": ("chunk.wav", wav_bytes(duration_seconds=2.0), "audio/wav")})
