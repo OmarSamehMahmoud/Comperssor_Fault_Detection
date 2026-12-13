@@ -55,7 +55,7 @@ def main() -> None:
             dataset_root=args.dataset_root,
             verify_files=args.verify_files,
         )
-        catalog_path = Path(__file__).resolve().parents[2] / "schemas" / "compressor_family_catalog.json"
+        catalog_path = Path(__file__).resolve().parent / "data" / "compressor_family_catalog.json"
         catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
         known_families = {item["id"] for item in catalog.get("families", [])}
         errors = []
