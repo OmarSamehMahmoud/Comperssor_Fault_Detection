@@ -1,10 +1,12 @@
 """Curated healthy-only baseline training with explicit provenance."""
 from __future__ import annotations
+
 import argparse
 import hashlib
 import json
 from pathlib import Path
 from typing import Any
+
 import numpy as np
 from compressor_ai.anomaly import RobustBaselineDetector
 from compressor_ai.audio import frame_audio, load_audio
