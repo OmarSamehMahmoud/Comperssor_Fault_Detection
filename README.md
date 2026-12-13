@@ -33,16 +33,21 @@ This first implementation is a transparent signal-processing baseline. It is not
 ├── docs/
 │   ├── ARCHITECTURE.md
 │   ├── DATASET_POLICY.md
+│   ├── DATASET_CATALOG.md
 │   └── ROADMAP.md
 ├── src/compressor_ai/
 │   ├── __init__.py
 │   ├── audio.py
 │   ├── features.py
-│   └── anomaly.py
+│   ├── anomaly.py
+│   ├── datasets.py
+│   └── cli.py
 ├── tests/
 │   ├── test_audio.py
 │   ├── test_features.py
-│   └── test_anomaly.py
+│   ├── test_anomaly.py
+│   ├── test_datasets.py
+│   └── test_cli.py
 ├── schemas/dataset_manifest.schema.json
 ├── examples/dataset_manifest.template.json
 ├── datasets/registry.json
