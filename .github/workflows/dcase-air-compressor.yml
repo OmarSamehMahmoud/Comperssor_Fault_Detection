@@ -2,12 +2,6 @@ name: DCASE AirCompressor Research Benchmark
 
 on:
   workflow_dispatch:
-    inputs:
-      download_dataset:
-        description: Download and verify the official DCASE archives
-        required: true
-        type: boolean
-        default: true
 
 permissions:
   contents: read
@@ -29,7 +23,6 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e .
       - name: Download, verify, train and evaluate
-        if: ${{ inputs.download_dataset }}
         run: python scripts/dcase_air_compressor.py --download
       - name: Upload research artifacts
         uses: actions/upload-artifact@v4
