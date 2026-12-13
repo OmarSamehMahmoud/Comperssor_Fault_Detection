@@ -1,6 +1,8 @@
 """Curated healthy-only baseline training with explicit provenance."""
 from __future__ import annotations
-import hashlib, json
+import hashlib
+import json
+import argparse
 from pathlib import Path
 from typing import Any
 import numpy as np
@@ -36,7 +38,7 @@ def train_healthy_baseline(manifest_path: str | Path, output_path: str | Path, *
     expected_names = None
     for item in records:
         if not isinstance(item, dict):
-            raise ValueError("each recording entry must be an object")
+            raise TypeError("each recording entry must be an object")
         if str(item.get("label", "")).strip().lower() != "healthy":
             raise ValueError("training manifest may contain healthy recordings only")
         if str(item.get("compressor_family", "")).strip().lower() != family:
@@ -115,3 +117,26 @@ def score_audio(path: str | Path, artifact_path: str | Path) -> dict[str, Any]:
         "anomaly_candidate": bool(np.any(scores >= detector.threshold)),
         "max_deviation_score": float(np.max(scores)), "threshold": detector.threshold,
         "message": "Deviation screening only; not a fault diagnosis or validated alarm."}
+
+def main() -> None:
+    """Command-line entry point for baseline training and research scoring."""
+    parser = argparse.ArgumentParser(prog="compressor-ai")
+    commands = parser.add_subparsers(dest="command", required=True)
+    train = commands.add_parser("train-baseline", help="Train a curated healthy-only baseline")
+    train.add_argument("--manifest", required=True)
+    train.add_argument("--output", required=True)
+    train.add_argument("--family", required=True)
+    train.add_argument("--condition", required=True)
+    train.add_argument("--min-sessions", type=int, default=3)
+    train.add_argument("--threshold", type=float, default=4.5)
+    score = commands.add_parser("score", help="Score audio against a research baseline")
+    score.add_argument("--audio", required=True)
+    score.add_argument("--model", required=True)
+    args = parser.parse_args()
+    if args.command == "train-baseline":
+        result = train_healthy_baseline(args.manifest, args.output,
+            expected_family=args.family, expected_operating_condition=args.condition,
+            min_sessions=args.min_sessions, threshold=args.threshold)
+    else:
+        result = score_audio(args.audio, args.model)
+    print(json.dumps(result, indent=2))
