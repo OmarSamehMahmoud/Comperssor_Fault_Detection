@@ -21,7 +21,7 @@ from pydantic import BaseModel, Field
 from compressor_ai.audio import frame_audio, validate_audio
 from compressor_ai.features import extract_features
 from compressor_ai.quality import assess_audio_quality
-from compressor_ai.registry import get_model
+from compressor_ai.registry import get_model, list_models
 from compressor_ai.training import score_audio
 
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
@@ -330,6 +330,25 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
                 ),
             },
         }
+
+    @app.get("/api/v1/models")
+    def list_registered_models() -> dict[str, Any]:
+        """List safe model metadata without exposing local artifact paths or hashes."""
+        models = list_models(root / "model_registry.sqlite3")
+        items = [
+            {
+                "id": model["id"],
+                "compressor_family": model["compressor_family"],
+                "operating_condition": model["operating_condition"],
+                "status": model["status"],
+                "evaluation_status": model["evaluation_status"],
+                "metrics": model["metrics"],
+                "created_at": model["created_at"],
+                "updated_at": model["updated_at"],
+            }
+            for model in models
+        ]
+        return {"items": items, "count": len(items)}
 
     @app.post("/api/v1/audio/score")
     async def score_audio_against_baseline(
