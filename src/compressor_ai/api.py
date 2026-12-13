@@ -113,6 +113,11 @@ def _database(data_dir: Path) -> sqlite3.Connection:
     for column, sql_type in event_columns.items():
         if column not in existing_event_columns:
             connection.execute("ALTER TABLE events ADD COLUMN " + column + " " + sql_type)
+    connection.execute(
+        """CREATE UNIQUE INDEX IF NOT EXISTS idx_events_active_event_key
+           ON events(event_key)
+           WHERE event_key IS NOT NULL AND status != 'resolved'"""
+    )
     connection.execute("""CREATE TABLE IF NOT EXISTS screenings (
         id TEXT PRIMARY KEY, created_at TEXT NOT NULL, asset_id TEXT,
         model_id TEXT NOT NULL, compressor_family TEXT NOT NULL,
@@ -429,6 +434,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
         if asset_id and decision.get("persistence_candidate") is True:
             event_key = f"persistent_acoustic_deviation:{asset_id}:{model_id}:{condition}"
             with closing(_database(root)) as connection:
+                connection.execute("BEGIN IMMEDIATE")
                 existing = connection.execute(
                     """SELECT * FROM events
                        WHERE event_key = ? AND status != 'resolved'
