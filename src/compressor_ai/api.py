@@ -22,8 +22,8 @@ from compressor_ai.audio import frame_audio, validate_audio
 from compressor_ai.features import extract_features
 from compressor_ai.quality import assess_audio_quality
 from compressor_ai.registry import get_model, list_models
-from compressor_ai.training import score_audio
 from compressor_ai.temporal import summarize_temporal_samples
+from compressor_ai.training import score_audio
 
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 MAX_DURATION_SECONDS = 60.0
