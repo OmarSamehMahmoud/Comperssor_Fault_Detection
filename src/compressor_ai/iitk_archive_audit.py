@@ -60,8 +60,9 @@ def audit_iitk_archive(
                 raise ValueError(f"WAV file has no recognized class folder: {name}")
             counts[class_name] += 1
             try:
-                with bundle.open(name) as audio_stream:
-                    with wave.open(io.BytesIO(audio_stream.read()), "rb") as wav:
+                with bundle.open(name) as audio_stream, wave.open(
+                    io.BytesIO(audio_stream.read()), "rb"
+                ) as wav:
                         metadata = (
                             wav.getframerate(),
                             wav.getnchannels(),
