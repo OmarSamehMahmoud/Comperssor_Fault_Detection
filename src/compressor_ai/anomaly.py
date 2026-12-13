@@ -17,7 +17,7 @@ class RobustBaselineDetector:
     median_: NDArray[np.float64] | None = None
     scale_: NDArray[np.float64] | None = None
 
-    def fit(self, features: NDArray[np.generic]) -> "RobustBaselineDetector":
+    def fit(self, features: NDArray[np.generic]) -> RobustBaselineDetector:
         data = np.asarray(features, dtype=np.float64)
         if data.ndim != 2 or data.shape[0] < 2 or data.shape[1] < 1:
             raise ValueError("features must be 2D with at least two rows and one column")
