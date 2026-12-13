@@ -39,6 +39,8 @@ def test_iitk_import_builds_eight_state_mono_manifest(tmp_path):
     assert sum(record["condition"] == "healthy" for record in records) == 1
     assert sum(record["condition"] == "fault" for record in records) == 7
     assert all(record["sample_rate"] == 16_000 for record in records)
+    assert all(record["sample_rate_is_unverified"] for record in records)
+    assert all("resolve this discrepancy" in record["sample_rate_note"] for record in records)
     assert all(record["channels"] == 1 for record in records)
     assert all(len(record["sha256"]) == 64 for record in records)
 
@@ -77,4 +79,6 @@ def test_iitk_import_accepts_original_50khz_release(tmp_path):
     )
     assert len(records) == 8
     assert all(record["sample_rate"] == 50_000 for record in records)
+    assert all(not record["sample_rate_is_unverified"] for record in records)
+    assert all(record["sample_rate_note"] is None for record in records)
     assert all(record["duration_seconds"] == pytest.approx(5.0) for record in records)
