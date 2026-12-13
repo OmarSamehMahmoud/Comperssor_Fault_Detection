@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 from compressor_ai.acoustic_diagnostics import analyze_acoustic_signatures
 from compressor_ai.audio import frame_audio, validate_audio
 from compressor_ai.features import extract_features
+from compressor_ai.frequency_signatures import calculate_frequency_signatures
 from compressor_ai.quality import assess_audio_quality
 from compressor_ai.registry import get_model, list_models
 from compressor_ai.spectral import summarize_spectrogram, summarize_spectrum
@@ -64,6 +65,25 @@ class EventCreate(BaseModel):
     title: str = Field(min_length=1, max_length=160)
     description: str = Field(default="", max_length=2000)
     severity: str = "medium"
+
+
+class FrequencyBearingGeometry(BaseModel):
+    rolling_element_count: int = Field(ge=1, le=100)
+    rolling_element_diameter_mm: float = Field(gt=0, le=500)
+    pitch_diameter_mm: float = Field(gt=0, le=5000)
+    contact_angle_deg: float = Field(default=0.0, ge=0, le=90)
+
+
+class FrequencyGearGeometry(BaseModel):
+    tooth_count: int = Field(ge=1, le=10000)
+    shaft_rpm: float | None = Field(default=None, gt=0, le=200000)
+
+
+class FrequencySignatureRequest(BaseModel):
+    rpm: float = Field(gt=0, le=200000)
+    bearing: FrequencyBearingGeometry | None = None
+    passing_element_count: int | None = Field(default=None, ge=1, le=10000)
+    gear_mesh: FrequencyGearGeometry | None = None
 
 
 class EventUpdate(BaseModel):
@@ -224,6 +244,19 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
                 "interpretation_rules": library["interpretation_rules"],
             }
         return library
+
+    @app.post("/api/v1/frequency-signatures/calculate")
+    def calculate_frequency_signature_endpoint(payload: FrequencySignatureRequest) -> dict[str, Any]:
+        """Calculate theoretical component frequencies; this does not detect faults."""
+        try:
+            return calculate_frequency_signatures(
+                rpm=payload.rpm,
+                bearing=payload.bearing.model_dump() if payload.bearing else None,
+                passing_element_count=payload.passing_element_count,
+                gear_mesh=payload.gear_mesh.model_dump(exclude_none=True) if payload.gear_mesh else None,
+            )
+        except (ValueError, KeyError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @app.get("/api/v1/compressor-families")
     def list_compressor_families() -> dict[str, Any]:
