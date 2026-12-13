@@ -1,0 +1,66 @@
+# Live Monitoring Engine — Chunk Ingestion API
+
+## Scope
+
+The API now supports a persistent live-monitoring session that accepts sequential WAV/PCM chunks. Each accepted chunk passes the audio-quality gate and is scored against the session's registered healthy-baseline model. The session records sequence numbers, timestamps, duration, quality results, and research-screening output.
+
+This is a **chunk-ingestion backend**, not yet a browser microphone controller or a certified industrial monitoring/alarm system. A client may capture from a USB microphone or audio interface and send each chunk to the API. The capture device must be available to the client process; the API does not silently access a microphone attached to another computer.
+
+## Start the API
+
+```powershell
+python -m pip install -e ".[dev]"
+compressor-api
+```
+
+## Session lifecycle
+
+1. Register a compressor asset and train/register a healthy baseline for the same compressor family and operating condition.
+2. Start a session:
+
+```http
+POST /api/v1/live-sessions
+Content-Type: application/json
+
+{
+  "asset_id": "<asset-id>",
+  "model_id": "<registered-model-id>",
+  "operating_condition": "steady",
+  "sample_rate": 16000
+}
+```
+
+3. Send sequential WAV chunks:
+
+```http
+POST /api/v1/live-sessions/<session-id>/chunks
+Content-Type: multipart/form-data
+
+file=<chunk.wav>
+```
+
+Each chunk must be mono-convertible audio, WAV format, match the declared sample rate, and be 1–10 seconds long. The request limit is 5 MiB. Sequence numbers are assigned transactionally by the server. Chunks failing the quality gate are rejected and are not scored.
+
+4. Inspect the session and its chunk history:
+
+```http
+GET /api/v1/live-sessions/<session-id>
+```
+
+5. Stop the session:
+
+```http
+POST /api/v1/live-sessions/<session-id>/stop
+```
+
+Only one running session is permitted per asset. A stopped session cannot accept more chunks. Start a new session for a later monitoring period.
+
+## Safety and interpretation
+
+- The selected model must match the asset's compressor family and operating condition.
+- Only models with the current research-screening eligible statuses can start a session.
+- Every chunk is evaluated independently against the registered baseline. This API does not yet perform cross-chunk drift analysis, RPM/load compensation, or validated temporal alarm logic.
+- Results are research screening outputs. A deviation is not a named mechanical fault, proof of damage, or production safety alarm.
+- Unknown sounds must remain unknown/anomalous candidates; do not map them to a named fault without labeled, representative, independently evaluated data.
+- Microphone position, distance, gain, sample rate, speed, load, and environmental noise can change the measured features. Record and control these conditions during data collection.
+- Validate false-alarm and missed-detection rates on machine/session-disjoint field data before operational use.
