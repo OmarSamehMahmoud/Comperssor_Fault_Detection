@@ -9,6 +9,16 @@ from typing import Any
 import numpy as np
 import soundfile as sf
 
+from compressor_ai.dcase_autoencoder import (
+    AETrainingConfig,
+    _torch_components,
+    context_windows,
+    log_mel_frames,
+    reconstruction_score,
+    train_autoencoder,
+    windows_from_recordings,
+)
+
 from dcase_air_compressor import (
     LICENSE,
     TEST_MD5,
@@ -22,16 +32,6 @@ from dcase_air_compressor import (
     read_ground_truth,
     roc_auc,
     safe_extract,
-)
-
-from compressor_ai.dcase_autoencoder import (
-    AETrainingConfig,
-    _torch_components,
-    context_windows,
-    log_mel_frames,
-    reconstruction_score,
-    train_autoencoder,
-    windows_from_recordings,
 )
 
 
