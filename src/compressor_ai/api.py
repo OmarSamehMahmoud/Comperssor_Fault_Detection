@@ -115,7 +115,7 @@ def _database(data_dir: Path) -> sqlite3.Connection:
 
 
 def _family_catalog() -> dict[str, Any]:
-    catalog_path = Path(__file__).resolve().parents[2] / "schemas" / "compressor_family_catalog.json"
+    catalog_path = Path(__file__).resolve().parent / "data" / "compressor_family_catalog.json"
     try:
         payload = json.loads(catalog_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
