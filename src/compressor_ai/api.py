@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+from contextlib import closing
 import os
 import sqlite3
 import uuid
@@ -141,7 +142,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
         stored_path = audio_dir / storage_filename
         stored_path.write_bytes(payload)
         created_at = datetime.now(UTC).isoformat()
-        with _database(root) as connection:
+        with closing(_database(root)) as connection:
             connection.execute(
                 """
                 INSERT INTO analyses (
@@ -164,6 +165,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
                     json.dumps(quality),
                 ),
             )
+            connection.commit()
 
         return {
             "analysis_id": analysis_id,
@@ -193,7 +195,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
     def list_analyses(limit: int = 50) -> dict[str, Any]:
         if not 1 <= limit <= 200:
             raise HTTPException(status_code=422, detail="limit must be between 1 and 200")
-        with _database(root) as connection:
+        with closing(_database(root)) as connection:
             rows = connection.execute(
                 """
                 SELECT id, created_at, asset_id, compressor_family, original_filename,
@@ -206,7 +208,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
 
     @app.get("/api/v1/analyses/{analysis_id}")
     def get_analysis(analysis_id: str) -> dict[str, Any]:
-        with _database(root) as connection:
+        with closing(_database(root)) as connection:
             row = connection.execute(
                 "SELECT * FROM analyses WHERE id = ?", (analysis_id,)
             ).fetchone()
