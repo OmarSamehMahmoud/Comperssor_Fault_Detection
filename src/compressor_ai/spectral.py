@@ -3,7 +3,7 @@
 Band powers are descriptive signal measurements, not fault signatures.
 """
 
-import numpy as np
+import numpy as np  # noqa: I001
 from numpy.typing import NDArray
 
 
