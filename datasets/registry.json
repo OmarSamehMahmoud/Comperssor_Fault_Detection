@@ -7,7 +7,16 @@
       "source_url": "https://www.iitk.ac.in/idea/datasets/",
       "equipment_family": "reciprocating_air_compressor",
       "equipment_scope": "single-stage reciprocating compressor",
-      "labels": ["healthy", "leakage_inlet_valve", "leakage_outlet_valve", "non_return_valve", "piston_ring", "flywheel", "rider_belt", "bearing"],
+      "labels": [
+        "healthy",
+        "leakage_inlet_valve",
+        "leakage_outlet_valve",
+        "non_return_valve",
+        "piston_ring",
+        "flywheel",
+        "rider_belt",
+        "bearing"
+      ],
       "label_type": "named_seeded_fault_states",
       "license": null,
       "license_status": "review_required_archive_license_txt",
@@ -23,13 +32,16 @@
       "version": "v2",
       "equipment_family": "air_compressor",
       "equipment_scope": "air compressor in a natural industrial environment; exact compressor type requires verification",
-      "labels": ["normal", "anomaly_id_unmapped"],
-      "label_type": "normal_vs_anomaly_only_until_mapping_verified",
-      "license": "CC-BY-4.0",
-      "license_status": "stated_by_zenodo_record",
-      "redistribution_allowed": true,
+      "labels": [
+        "normal",
+        "anomaly_id_unmapped"
+      ],
+      "label_type": "normal_vs_unmapped_acoustic_anomaly",
+      "license": null,
+      "license_status": "verify_exact_record_rights_before_use",
+      "redistribution_allowed": false,
       "intended_use": "compressor_anomaly_detection_and_open_set_evaluation",
-      "notes": "Do not infer mechanical fault names from anomaly_id filenames. Confirm any additional source terms and cite the record."
+      "notes": "The Zenodo record landing-page extraction does not expose a verifiable license field. Do not infer CC-BY-4.0 from Zenodo defaults. A 2025 related paper describes industrial noise such as grinding, squealing, and banging mixed with healthy compressor sounds at varying SNR; treat anomaly IDs as acoustic anomaly/noise labels, not confirmed internal compressor faults. Verify record rights and the paper's full protocol before ingestion."
     },
     {
       "dataset_id": "hitachi_mimii_public_1",
@@ -39,13 +51,52 @@
       "version": "public 1.0",
       "equipment_family": "industrial_machines_non_compressor",
       "equipment_scope": "valves, pumps, fans, and slide rails",
-      "labels": ["normal", "anomalous"],
+      "labels": [
+        "normal",
+        "anomalous"
+      ],
       "label_type": "generic_machine_anomaly",
       "license": "CC-BY-SA-4.0",
       "license_status": "stated_by_zenodo_record",
       "redistribution_allowed": true,
       "intended_use": "auxiliary_noise_robustness_and_general_anomaly_research",
       "notes": "Not compressor-specific. Do not use this dataset as evidence of compressor fault diagnosis accuracy."
+    },
+    {
+      "dataset_id": "dcase_2024_aircompressor_eval",
+      "title": "DCASE 2024 Task 2 Evaluation Dataset (AirCompressor subset)",
+      "source_url": "https://zenodo.org/records/11363076",
+      "equipment_family": "unclassified_compressor",
+      "equipment_scope": "AirCompressor machine category in a multi-machine anomalous sound detection benchmark",
+      "labels": [
+        "normal",
+        "anomalous"
+      ],
+      "label_type": "binary_machine_anomaly_not_named_fault",
+      "license": "CC-BY-NC-SA-4.0",
+      "license_status": "explicitly_stated_by_zenodo_record",
+      "redistribution_allowed": true,
+      "commercial_use_allowed": false,
+      "intended_use": "noncommercial_research_anomaly_detection_and_domain_generalization",
+      "notes": "The record states CC BY-NC-SA 4.0. Do not use in commercial product/model distribution without separate permission or a compatible licensing basis. Verify subset paths and metadata before import."
+    },
+    {
+      "dataset_id": "dcase_2024_aircompressor_train",
+      "title": "DCASE 2024 Task 2 Additional Training Dataset (AirCompressor subset)",
+      "source_url": "https://zenodo.org/records/11259435",
+      "equipment_family": "unclassified_compressor",
+      "equipment_scope": "AirCompressor machine category in a multi-machine anomalous sound detection benchmark",
+      "labels": [
+        "normal",
+        "anomalous"
+      ],
+      "label_type": "binary_machine_anomaly_not_named_fault",
+      "license": "CC-BY-NC-SA-4.0",
+      "license_status": "explicitly_stated_by_zenodo_record",
+      "redistribution_allowed": true,
+      "commercial_use_allowed": false,
+      "intended_use": "noncommercial_research_anomaly_detection",
+      "notes": "The record states CC BY-NC-SA 4.0. Treat this as research-only unless separate commercial rights are obtained; inspect official file structure and subset documentation before import."
     }
   ]
 }
