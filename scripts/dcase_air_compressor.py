@@ -178,8 +178,10 @@ def run_pipeline(
 ) -> dict[str, Any]:
     train_files = sorted(train_dir.rglob("*.wav"))
     test_files = sorted(test_dir.rglob("*.wav"))
-    if len(train_files) < 2 or len(test_files) < 2:
-        raise ValueError("Training and test directories must each contain WAV recordings")
+    if len(train_files) != 1000:
+        raise ValueError(f"Expected 1000 official normal training clips, found {len(train_files)}")
+    if len(test_files) != 200:
+        raise ValueError(f"Expected 200 official evaluation clips, found {len(test_files)}")
     if any("_normal_" not in path.stem.casefold() for path in train_files):
         raise ValueError("DCASE training split must contain normal recordings only")
     ground_truth = read_ground_truth(ground_truth_path)
