@@ -39,7 +39,7 @@ Content-Type: multipart/form-data
 file=<chunk.wav>
 ```
 
-Each chunk must be mono-convertible audio, WAV format, match the declared sample rate, and be 1–10 seconds long. The request limit is 5 MiB. Sequence numbers are assigned transactionally by the server. Chunks failing the quality gate are rejected and are not scored.
+Each chunk must be mono-convertible audio, WAV format, match the declared sample rate, and be 1–10 seconds long. The request limit is 5 MiB. Sequence numbers are assigned transactionally by the server. Chunks failing the quality gate are rejected and are not scored. Optional multipart fields `rpm` (1–200000) and `load_percent` (0–100) attach measured operating context to that chunk; these values are not inferred from audio.
 
 4. Inspect the session and its chunk history:
 
@@ -59,7 +59,7 @@ Only one running session is permitted per asset. A stopped session cannot accept
 
 - The selected model must match the asset's compressor family and operating condition.
 - Only models with the current research-screening eligible statuses can start a session.
-- Every chunk is evaluated independently against the registered baseline. This API does not yet perform cross-chunk drift analysis, RPM/load compensation, or validated temporal alarm logic.
+- Every chunk is evaluated independently against the registered baseline; a separate research-only temporal aggregator summarizes recent chunk scores. It does not compensate model features for RPM/load, and it does not implement validated temporal alarm logic.
 - Results are research screening outputs. A deviation is not a named mechanical fault, proof of damage, or production safety alarm.
 - Unknown sounds must remain unknown/anomalous candidates; do not map them to a named fault without labeled, representative, independently evaluated data.
 - Microphone position, distance, gain, sample rate, speed, load, and environmental noise can change the measured features. Record and control these conditions during data collection.
