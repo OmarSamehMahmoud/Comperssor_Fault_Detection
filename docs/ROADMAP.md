@@ -10,7 +10,7 @@
 
 ## Phase 1 — Dataset ingestion
 - [x] Dataset metadata manifest schema and template.
-- [ ] Reproducible import scripts with license checks.
+- [x] Dataset manifest validation CLI for family IDs, source/license metadata, and optional file/checksum verification.\n- [ ] Source-specific reproducible import adapters with dataset attribution.
 - [x] Audio dataset inspection reports (duration, sample rate, channels, and file errors).
 - [x] Deterministic machine-group train / validation / test split tooling.
 
@@ -77,5 +77,15 @@ The platform track runs alongside the scientific validation track. A working UI 
 - [x] Compressor mechanism family catalog and machine-readable family identifiers.
 - [x] Candidate fault taxonomy spanning mechanical, flow/process, lubrication, electrical, thermal, leakage, drive, and control-related acoustic conditions.
 - [x] Explicit unknown, out-of-distribution, insufficient-quality, insufficient-context, and inconclusive outcomes.
-- [ ] Implement asset profile validation and family/condition-aware model routing in the API.
+- [x] Implement asset profile validation, catalog endpoints, and family IDs in the API.\n- [ ] Implement family/condition-aware model routing to evaluated artifacts.
 - [ ] Add family-specific datasets and independently evaluated models; catalog coverage alone is not model coverage.
+
+
+### Asset profile and ingestion increment
+- [x] Extend asset records with application, construction, drive, stage, speed, microphone placement, distance, and sample-rate metadata.
+- [x] Add backward-compatible SQLite column migration for existing asset databases.
+- [x] Expose compressor family catalog and family detail API endpoints with explicit non-validated coverage states.
+- [x] Reject unknown compressor family IDs at asset registration and audio analysis boundaries.
+- [x] Add manifest CLI validation for known family IDs and placeholder/unverified licenses; optionally verify audio paths and SHA-256.
+- [x] Extend manifest schema with acquisition and operating-context fields.
+- [ ] Add source-specific dataset importers only after source structure, labels, and license are independently verified.
