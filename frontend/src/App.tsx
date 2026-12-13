@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 
 type Asset = {
@@ -82,6 +82,49 @@ type ScreeningDetail = ScreeningItem & {
   };
 };
 
+
+type LiveSession = {
+  id: string;
+  status: string;
+  asset_id: string;
+  model_id: string;
+  operating_condition: string;
+  sample_rate: number;
+  chunk_count: number;
+  started_at: string;
+};
+type LiveChunk = {
+  chunk_id: string;
+  sequence: number;
+  created_at: string;
+  duration_seconds: number;
+  quality: { status?: string; rms?: number };
+  decision: {
+    status: string;
+    message: string;
+    persistence_candidate?: boolean;
+    frame_summary?: { flagged_frame_count?: number; flagged_frame_ratio?: number; longest_consecutive_flagged_frames?: number };
+  };
+};
+function encodeWav(samples: Float32Array, sampleRate: number): Blob {
+  const buffer = new ArrayBuffer(44 + samples.length * 2);
+  const view = new DataView(buffer);
+  const write = (offset: number, value: string) => {
+    for (let index = 0; index < value.length; index += 1) view.setUint8(offset + index, value.charCodeAt(index));
+  };
+  write(0, "RIFF"); view.setUint32(4, 36 + samples.length * 2, true);
+  write(8, "WAVE"); write(12, "fmt "); view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true); view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+  write(36, "data"); view.setUint32(40, samples.length * 2, true);
+  for (let index = 0; index < samples.length; index += 1) {
+    const value = Math.max(-1, Math.min(1, samples[index]));
+    view.setInt16(44 + index * 2, value < 0 ? value * 32768 : value * 32767, true);
+  }
+  return new Blob([buffer], { type: "audio/wav" });
+}
+
 const statusLabel: Record<string, string> = {
   open: "Open",
   acknowledged: "Acknowledged",
@@ -112,6 +155,21 @@ function App() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [analysisResult, setAnalysisResult] = useState<AnalysisResult | null>(null);
   const [analysisBusy, setAnalysisBusy] = useState(false);
+  const [liveSession, setLiveSession] = useState<LiveSession | null>(null);
+  const [liveChunks, setLiveChunks] = useState<LiveChunk[]>([]);
+  const [liveBusy, setLiveBusy] = useState(false);
+  const [liveError, setLiveError] = useState("");
+  const [liveMicActive, setLiveMicActive] = useState(false);
+  const [liveCondition, setLiveCondition] = useState("steady");
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const processorRef = useRef<ScriptProcessorNode | null>(null);
+  const sourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
+  const sampleBuffersRef = useRef<Float32Array[]>([]);
+  const sampleCountRef = useRef(0);
+  const uploadQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const liveSessionIdRef = useRef("");
+
 
   const refresh = useCallback(async () => {
     setError("");
@@ -262,6 +320,123 @@ function App() {
       setAnalysisBusy(false);
     }
   }
+
+
+  async function uploadLiveChunk(sessionId: string, samples: Float32Array, sampleRate: number) {
+    const form = new FormData();
+    form.append("file", encodeWav(samples, sampleRate), `live-${Date.now()}.wav`);
+    const response = await fetch(`/api/v1/live-sessions/${sessionId}/chunks`, { method: "POST", body: form });
+    const data = await response.json();
+    if (!response.ok) {
+      const detail = typeof data.detail === "string" ? data.detail : data.detail?.message || "Live audio chunk was rejected.";
+      throw new Error(detail);
+    }
+    setLiveChunks((current) => [...current.slice(-19), data as LiveChunk]);
+    setLiveSession((current) => current ? { ...current, chunk_count: data.sequence } : current);
+  }
+
+  function releaseMicrophone() {
+    processorRef.current?.disconnect();
+    sourceRef.current?.disconnect();
+    mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
+    void audioContextRef.current?.close();
+    processorRef.current = null;
+    sourceRef.current = null;
+    mediaStreamRef.current = null;
+    audioContextRef.current = null;
+    setLiveMicActive(false);
+  }
+
+  async function startLiveMonitoring() {
+    const asset = assets.find((item) => item.id === selectedAssetId);
+    const model = models.find((item) => item.id === selectedModelId);
+    if (!asset || !model) { setLiveError("Select an asset and a compatible registered baseline model first."); return; }
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setLiveError("This browser cannot access a microphone. Use localhost or HTTPS and allow microphone permission.");
+      return;
+    }
+    setLiveBusy(true); setLiveError(""); setLiveChunks([]);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+      });
+      mediaStreamRef.current = stream;
+      const context = new AudioContext();
+      audioContextRef.current = context;
+      await context.resume();
+      if (context.sampleRate < 8000 || context.sampleRate > 96000) {
+        throw new Error(`Microphone sample rate ${context.sampleRate} Hz is outside the supported 8–96 kHz range.`);
+      }
+      const response = await fetch("/api/v1/live-sessions", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          asset_id: asset.id, model_id: model.id,
+          operating_condition: liveCondition, sample_rate: context.sampleRate,
+        }),
+      });
+      const sessionData = await response.json();
+      if (!response.ok) throw new Error(sessionData.detail || "Could not start live session.");
+      const session = sessionData as LiveSession;
+      liveSessionIdRef.current = session.id;
+      setLiveSession(session);
+      sampleBuffersRef.current = []; sampleCountRef.current = 0;
+      const source = context.createMediaStreamSource(stream);
+      const processor = context.createScriptProcessor(4096, 1, 1);
+      sourceRef.current = source; processorRef.current = processor;
+      processor.onaudioprocess = (event) => {
+        const input = event.inputBuffer.getChannelData(0);
+        sampleBuffersRef.current.push(new Float32Array(input));
+        sampleCountRef.current += input.length;
+        const target = Math.round(context.sampleRate * 2);
+        if (sampleCountRef.current >= target) {
+          const merged = new Float32Array(sampleCountRef.current);
+          let offset = 0;
+          for (const part of sampleBuffersRef.current) { merged.set(part, offset); offset += part.length; }
+          sampleBuffersRef.current = []; sampleCountRef.current = 0;
+          const chunk = merged.slice(0, target);
+          uploadQueueRef.current = uploadQueueRef.current
+            .then(() => uploadLiveChunk(session.id, chunk, context.sampleRate))
+            .catch((cause: unknown) => setLiveError(cause instanceof Error ? cause.message : "Live chunk upload failed."));
+        }
+      };
+      source.connect(processor);
+      processor.connect(context.destination);
+      setLiveMicActive(true);
+    } catch (cause) {
+      releaseMicrophone();
+      setLiveError(cause instanceof Error ? cause.message : "Could not start microphone monitoring.");
+      setLiveSession(null);
+    } finally {
+      setLiveBusy(false);
+    }
+  }
+
+  async function stopLiveMonitoring() {
+    setLiveBusy(true); setLiveError("");
+    const sessionId = liveSessionIdRef.current;
+    releaseMicrophone();
+    try {
+      await uploadQueueRef.current;
+      if (sessionId) {
+        const response = await fetch(`/api/v1/live-sessions/${sessionId}/stop`, { method: "POST" });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || "Could not stop live session.");
+        setLiveSession(data as LiveSession);
+      }
+    } catch (cause) {
+      setLiveError(cause instanceof Error ? cause.message : "Could not stop live monitoring.");
+    } finally {
+      liveSessionIdRef.current = "";
+      setLiveBusy(false);
+    }
+  }
+
+  useEffect(() => () => {
+    processorRef.current?.disconnect();
+    sourceRef.current?.disconnect();
+    mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
+    void audioContextRef.current?.close();
+  }, []);
 
   async function addAsset(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -441,6 +616,40 @@ function App() {
               {screenings.map((item) => <tr key={item.id}><td>{new Date(item.created_at).toLocaleString()}</td><td>{assets.find((asset) => asset.id === item.asset_id)?.name || "Unassigned"}</td><td><strong>{item.original_filename}</strong></td><td>{item.compressor_family.replaceAll("_", " ")} / {item.operating_condition}</td><td><small>{item.model_id.slice(0, 12)}…</small></td></tr>)}
             </tbody></table></div>
           )}
+        </section>
+
+
+        <section className="panel live-monitor-panel" id="live-monitor">
+          <div className="panel-heading">
+            <div><span className="eyebrow">REAL-TIME MICROPHONE INPUT</span><h3>Live acoustic monitoring</h3></div>
+            <span className={liveMicActive ? "live-state active" : "live-state"}>{liveMicActive ? "● CAPTURING" : liveSession?.status === "stopped" ? "SESSION STOPPED" : "● STANDBY"}</span>
+          </div>
+          <p className="live-intro">Capture from this browser's microphone or connected USB audio interface. Audio is sent to the local API in two-second WAV windows.</p>
+          <div className="live-controls">
+            <label>Compressor asset<select value={selectedAssetId} onChange={(event) => setSelectedAssetId(event.target.value)} disabled={liveMicActive}>
+              <option value="">Select asset</option>{assets.map((asset) => <option key={asset.id} value={asset.id}>{asset.name} · {asset.compressor_family.replaceAll("_", " ")}</option>)}
+            </select></label>
+            <label>Baseline model<select value={selectedModelId} onChange={(event) => setSelectedModelId(event.target.value)} disabled={liveMicActive || !selectedAssetId}>
+              <option value="">Select model</option>{models.filter((model) => model.compressor_family === assets.find((asset) => asset.id === selectedAssetId)?.compressor_family && ["research_unvalidated", "eligible_for_review"].includes(model.status)).map((model) => <option key={model.id} value={model.id}>{model.operating_condition} · {model.status.replaceAll("_", " ")}</option>)}
+            </select></label>
+            <label>Operating condition<input value={liveCondition} onChange={(event) => setLiveCondition(event.target.value)} disabled={liveMicActive} placeholder="steady" /></label>
+            <div className="live-buttons">
+              {!liveMicActive ? <button className="primary-button" disabled={liveBusy || !selectedAssetId || !selectedModelId} onClick={() => void startLiveMonitoring()}>{liveBusy ? "Starting…" : "Start microphone"}</button> :
+                <button className="danger-button" disabled={liveBusy} onClick={() => void stopLiveMonitoring()}>{liveBusy ? "Stopping…" : "Stop monitoring"}</button>}
+            </div>
+          </div>
+          {liveError && <div className="live-error" role="alert">{liveError}</div>}
+          {liveSession && <div className="live-session-meta"><span>Session <strong>{liveSession.id.slice(0, 8)}…</strong></span><span>Sample rate <strong>{(liveSession.sample_rate / 1000).toFixed(1)} kHz</strong></span><span>Chunks processed <strong>{liveSession.chunk_count}</strong></span><span>State <strong>{liveSession.status}</strong></span></div>}
+          <div className="live-chunk-list">
+            <div className="live-chunk-heading"><strong>Recent live windows</strong><span>{liveChunks.length} shown</span></div>
+            {liveChunks.length === 0 ? <div className="history-empty">Start microphone monitoring to see rolling acoustic screening results.</div> :
+              [...liveChunks].reverse().map((chunk) => <div className="live-chunk-row" key={chunk.chunk_id}>
+                <span className="chunk-sequence">#{chunk.sequence}</span>
+                <div><strong>{chunk.decision.persistence_candidate ? "Review candidate" : "No persistence candidate"}</strong><small>{new Date(chunk.created_at).toLocaleTimeString()} · {chunk.duration_seconds.toFixed(1)} s · quality: {chunk.quality.status || "passed"}</small></div>
+                <span className={chunk.decision.persistence_candidate ? "chunk-result flagged" : "chunk-result"}>{chunk.decision.persistence_candidate ? "REVIEW" : "SCREENED"}</span>
+              </div>)}
+          </div>
+          <p className="analysis-disclaimer">Research screening only. Microphone capture is browser-based; use localhost or HTTPS and grant permission. Results are not fault diagnoses or production alarms. Browser acoustic processing and operating conditions may differ from the field installation.</p>
         </section>
 
         <section className="analysis-workspace" id="analysis">
