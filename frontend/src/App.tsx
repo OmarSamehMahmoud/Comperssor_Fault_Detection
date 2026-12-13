@@ -188,6 +188,8 @@ function App() {
   const [liveCondition, setLiveCondition] = useState("steady");
   const [liveRpm, setLiveRpm] = useState("");
   const [liveLoad, setLiveLoad] = useState("");
+  const liveRpmRef = useRef("");
+  const liveLoadRef = useRef("");
   const audioContextRef = useRef<AudioContext | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const processorRef = useRef<ScriptProcessorNode | null>(null);
@@ -435,7 +437,7 @@ function App() {
           sampleBuffersRef.current = []; sampleCountRef.current = 0;
           const chunk = merged.slice(0, target);
           uploadQueueRef.current = uploadQueueRef.current
-            .then(() => uploadLiveChunk(session.id, chunk, context.sampleRate, liveRpm, liveLoad))
+            .then(() => uploadLiveChunk(session.id, chunk, context.sampleRate, liveRpmRef.current, liveLoadRef.current))
             .catch((cause: unknown) => setLiveError(cause instanceof Error ? cause.message : "Live chunk upload failed."));
         }
       };
@@ -677,8 +679,8 @@ function App() {
               <option value="">Select model</option>{models.filter((model) => model.compressor_family === assets.find((asset) => asset.id === selectedAssetId)?.compressor_family && ["research_unvalidated", "eligible_for_review"].includes(model.status)).map((model) => <option key={model.id} value={model.id}>{model.operating_condition} · {model.status.replaceAll("_", " ")}</option>)}
             </select></label>
             <label>Operating condition<input value={liveCondition} onChange={(event) => setLiveCondition(event.target.value)} disabled={liveMicActive} placeholder="steady" /></label>
-            <label>Measured RPM (optional)<input type="number" min="1" max="200000" value={liveRpm} onChange={(event) => setLiveRpm(event.target.value)} disabled={liveMicActive} placeholder="e.g. 1800" /></label>
-            <label>Load % (optional)<input type="number" min="0" max="100" value={liveLoad} onChange={(event) => setLiveLoad(event.target.value)} disabled={liveMicActive} placeholder="0–100" /></label>
+            <label>Measured RPM (optional)<input type="number" min="1" max="200000" value={liveRpm} onChange={(event) => { setLiveRpm(event.target.value); liveRpmRef.current = event.target.value; }} placeholder="e.g. 1800" /></label>
+            <label>Load % (optional)<input type="number" min="0" max="100" value={liveLoad} onChange={(event) => { setLiveLoad(event.target.value); liveLoadRef.current = event.target.value; }} placeholder="0–100" /></label>
             <div className="live-buttons">
               {!liveMicActive ? <button className="primary-button" disabled={liveBusy || !selectedAssetId || !selectedModelId} onClick={() => void startLiveMonitoring()}>{liveBusy ? "Starting…" : "Start microphone"}</button> :
                 <button className="danger-button" disabled={liveBusy} onClick={() => void stopLiveMonitoring()}>{liveBusy ? "Stopping…" : "Stop monitoring"}</button>}
