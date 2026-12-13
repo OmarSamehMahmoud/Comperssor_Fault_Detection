@@ -132,3 +132,26 @@ footer span{color:#2cae9e;padding:0 5px}
 .feature-tile strong{display:block;font:600 14px Manrope;color:#e2edf6;margin-top:8px}
 .feature-tile small{display:block;font-size:8px;color:#687e98;margin-top:5px}
 @media(max-width:760px){.section-heading{align-items:flex-start;gap:10px;flex-direction:column}.feature-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.result-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.history-item{grid-template-columns:1fr}.history-item audio{max-width:100%}}
+
+
+/* Alert review center and screening evidence */
+.filter-select{background:#101e2e;color:#aebed0;border:1px solid #2a3b52;border-radius:7px;padding:8px 10px;font-size:10px}
+.event-selectable{width:100%;text-align:left;color:inherit;background:transparent;border:0;border-bottom:1px solid #1d2d42;cursor:pointer}
+.event-selectable:hover,.event-selected{background:#142b3b}
+.event-selected{box-shadow:inset 2px 0 #37bfae}
+.review-detail{margin-top:16px;padding:14px;background:#101e2e;border:1px solid #263b52;border-radius:9px}
+.review-detail-heading{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.review-detail-heading strong{display:block;font-size:12px;color:#eaf1f8;margin-top:7px}
+.review-detail>p{font-size:10px;line-height:1.6;color:#9aabc0;margin-top:10px}
+.review-meta{display:flex;gap:22px;flex-wrap:wrap;margin-top:13px}
+.review-meta span,.evidence-metrics span{font-size:9px;color:#71839b}
+.review-meta strong,.evidence-metrics strong{display:block;color:#dbe6f2;font-size:11px;margin-top:4px}
+.review-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.evidence-card{margin-top:14px;padding:13px;border:1px solid #284253;border-radius:8px;background:#122333}
+.evidence-card>strong,.evidence-card>small{display:block}
+.evidence-card>strong{font-size:11px;color:#e5eef7;margin-top:7px}
+.evidence-card>small{font-size:9px;color:#8da1b8;margin-top:5px}
+.evidence-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:13px}
+.evidence-card .analysis-disclaimer{margin-top:12px}
+.screening-panel{margin-top:16px}
+@media(max-width:900px){.review-meta{gap:12px}.evidence-metrics{grid-template-columns:1fr 1fr}}
