@@ -42,3 +42,16 @@ A roadmap item is complete only when its code, tests, documentation, and evidenc
 
 
 Phase 1 progress: the initial Dataset Manager is implemented and covered by unit tests. Reproducible source-specific import adapters, license verification, and richer class-balance reporting remain open.
+
+## Platform delivery track
+
+- [x] Define the full local-first product blueprint and module boundaries.
+- [x] Audit previously discussed upstream repositories and document safe reuse decisions.
+- [ ] Offline analysis API: upload, validate, analyze, and persist recording metadata/results.
+- [ ] Asset registry and SQLite persistence.
+- [ ] Web dashboard: fleet overview, asset detail, analysis history, event inbox.
+- [ ] Live microphone capture and streaming analysis.
+- [ ] Model registry, experiment tracking, approval, and rollback.
+- [ ] User roles, audit log, backup/restore, and packaged deployment.
+
+The platform track runs alongside the scientific validation track. A working UI or API does not imply that compressor fault models are scientifically validated.
