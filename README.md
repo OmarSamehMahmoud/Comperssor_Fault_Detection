@@ -79,7 +79,7 @@ pytest
 - Report per-class precision, recall, F1, confusion matrix, false-alarm rate, and missed-detection rate.
 - Do not call a fault diagnosis confirmed based on audio alone unless the label is supported by inspection or independent measurements.
 
-See [Architecture](docs/ARCHITECTURE.md), [Dataset Policy](docs/DATASET_POLICY.md), and [Roadmap](docs/ROADMAP.md).
+See [Product Blueprint](docs/PRODUCT_BLUEPRINT.md) for the complete platform design, [Upstream Reuse Plan](docs/UPSTREAM_REUSE.md) for the repositories being adapted, [Architecture](docs/ARCHITECTURE.md), [Dataset Policy](docs/DATASET_POLICY.md), and [Roadmap](docs/ROADMAP.md).
 
 ## Dataset Manager
 
