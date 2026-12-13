@@ -6,7 +6,7 @@ import argparse
 import json
 from pathlib import Path
 
-from compressor_ai.datasets import (
+from compressor_ai.iitk_import import build_iitk_manifest\nfrom compressor_ai.datasets import (
     assign_group_splits,
     inspect_dataset,
     load_manifest,
@@ -29,7 +29,7 @@ def main() -> None:
     split_parser.add_argument("--output", type=Path, required=True)
     split_parser.add_argument("--seed", type=int, default=42)
 
-    validate_parser = subparsers.add_parser(
+    iitk_parser = subparsers.add_parser(\n        "import-iitk", help="Create a manifest from the IITK air-compressor archive"\n    )\n    iitk_parser.add_argument("root", type=Path)\n    iitk_parser.add_argument("--output", type=Path, required=True)\n    iitk_parser.add_argument("--license", required=True, help="Exact identifier from the reviewed archive license.txt")\n    iitk_parser.add_argument("--license-reviewed", action="store_true", help="Confirm that the archive license.txt was read and usage terms were checked")\n\n    validate_parser = subparsers.add_parser(
         "validate", help="Validate manifest metadata, family IDs, licenses, and optional audio files"
     )
     validate_parser.add_argument("manifest", type=Path)
@@ -47,7 +47,7 @@ def main() -> None:
             print(rendered)
         return
 
-    if args.command == "validate":
+    if args.command == "import-iitk":\n        records = build_iitk_manifest(\n            args.root, license_id=args.license, license_reviewed=args.license_reviewed\n        )\n        save_manifest(records, args.output)\n        print(json.dumps({\n            "status": "manifest_created",\n            "records": len(records),\n            "machine_groups": 1,\n            "machine_disjoint_split_available": False,\n            "note": "This source describes one physical compressor; do not claim machine-level generalization.",\n            "output": str(args.output),\n        }, indent=2))\n        return\n\n    if args.command == "validate":
         if args.verify_files and args.dataset_root is None:
             parser.error("--dataset-root is required with --verify-files")
         records = load_manifest(
