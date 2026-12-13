@@ -3,7 +3,7 @@ name: DCASE AirCompressor Research Benchmark
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, feature/dcase-logmel-autoencoder]
     paths:
       - 'scripts/dcase_air_compressor.py'
       - 'scripts/dcase_logmel_autoencoder.py'
