@@ -18,40 +18,274 @@
       "license"
     ],
     "properties": {
-      "sample_id": {"type": "string", "minLength": 1},
-      "relative_path": {"type": "string", "minLength": 1, "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$)).+"},
-      "dataset_id": {"type": "string", "minLength": 1},
-      "compressor_family": {"type": "string", "minLength": 1},
-      "compressor_type": {"type": ["string", "null"]},
-      "manufacturer": {"type": ["string", "null"]},
-      "model": {"type": ["string", "null"]},
-      "machine_id": {"type": "string", "minLength": 1, "description": "Pseudonymized physical machine identifier."},
-      "session_id": {"type": "string", "minLength": 1},
-      "condition": {"enum": ["healthy", "fault", "unknown", "uncertain"]},
-      "fault_label": {"type": ["string", "null"]},
-      "label_confidence": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
-      "label_evidence": {"type": ["string", "null"]},
-      "sample_rate": {"type": ["integer", "null"], "minimum": 1},
-      "channels": {"type": ["integer", "null"], "minimum": 1},
-      "duration_seconds": {"type": ["number", "null"], "minimum": 0},
-      "sha256": {"type": ["string", "null"], "pattern": "^[a-fA-F0-9]{64}$"},
-      "source": {"type": "string", "minLength": 1},
-      "source_url": {"type": ["string", "null"], "format": "uri"},
-      "license": {"type": "string", "minLength": 1},
-      "recorded_at": {"type": ["string", "null"], "format": "date-time"},
-      "microphone": {"type": ["string", "null"]},
-      "microphone_distance_m": {"type": ["number", "null"], "exclusiveMinimum": 0},
-      "operating_state": {"type": ["string", "null"]},
-      "rpm": {"type": ["number", "null"], "exclusiveMinimum": 0},
-      "load": {"type": ["string", "number", "null"]},
-      "pressure": {"type": ["string", "number", "null"]},
-      "split": {"enum": ["train", "validation", "test", null]}
+      "sample_id": {
+        "type": "string",
+        "minLength": 1
+      },
+      "relative_path": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$)).+"
+      },
+      "dataset_id": {
+        "type": "string",
+        "minLength": 1
+      },
+      "compressor_family": {
+        "type": "string",
+        "enum": [
+          "reciprocating",
+          "rotary_screw",
+          "rotary_vane",
+          "scroll",
+          "centrifugal",
+          "axial",
+          "diaphragm",
+          "liquid_ring",
+          "roots_lobe",
+          "dynamic_other",
+          "positive_displacement_other",
+          "unclassified_compressor"
+        ]
+      },
+      "compressor_type": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "manufacturer": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "model": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "machine_id": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Pseudonymized physical machine identifier."
+      },
+      "session_id": {
+        "type": "string",
+        "minLength": 1
+      },
+      "condition": {
+        "enum": [
+          "healthy",
+          "fault",
+          "unknown",
+          "uncertain"
+        ]
+      },
+      "fault_label": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "label_confidence": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "minimum": 0,
+        "maximum": 1
+      },
+      "label_evidence": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "sample_rate": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "minimum": 1
+      },
+      "channels": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "minimum": 1
+      },
+      "duration_seconds": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "minimum": 0
+      },
+      "sha256": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "pattern": "^[a-fA-F0-9]{64}$"
+      },
+      "source": {
+        "type": "string",
+        "minLength": 1
+      },
+      "source_url": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "format": "uri"
+      },
+      "license": {
+        "type": "string",
+        "minLength": 1
+      },
+      "recorded_at": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "format": "date-time"
+      },
+      "microphone": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "microphone_distance_m": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "exclusiveMinimum": 0
+      },
+      "operating_state": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "rpm": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "exclusiveMinimum": 0
+      },
+      "load": {
+        "type": [
+          "string",
+          "number",
+          "null"
+        ]
+      },
+      "pressure": {
+        "type": [
+          "string",
+          "number",
+          "null"
+        ]
+      },
+      "split": {
+        "enum": [
+          "train",
+          "validation",
+          "test",
+          null
+        ]
+      },
+      "application": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "construction": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "drive_type": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "stage_count": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "minimum": 1,
+        "maximum": 10
+      },
+      "rated_speed_rpm": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "exclusiveMinimum": 0
+      },
+      "observed_speed_rpm": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "exclusiveMinimum": 0
+      },
+      "microphone_type": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "microphone_position": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "sample_rate_hz": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "minimum": 8000,
+        "maximum": 384000
+      }
     },
     "additionalProperties": true,
     "allOf": [
       {
-        "if": {"properties": {"condition": {"const": "fault"}}, "required": ["condition"]},
-        "then": {"required": ["fault_label"], "properties": {"fault_label": {"type": "string", "minLength": 1}}}
+        "if": {
+          "properties": {
+            "condition": {
+              "const": "fault"
+            }
+          },
+          "required": [
+            "condition"
+          ]
+        },
+        "then": {
+          "required": [
+            "fault_label"
+          ],
+          "properties": {
+            "fault_label": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
       }
     ]
   }

@@ -1,0 +1,43 @@
+{
+  "recordings": [
+    {
+      "path": "audio/healthy_machine_001_session_001.wav",
+      "label": "healthy",
+      "compressor_family": "reciprocating",
+      "operating_condition": "steady",
+      "machine_id": "machine-001",
+      "session_id": "session-001",
+      "microphone_type": "USB measurement microphone",
+      "microphone_position": "compressor_body_drive_end",
+      "microphone_distance_m": 0.3,
+      "rpm": 1800,
+      "load_percent": 60
+    },
+    {
+      "path": "audio/healthy_machine_001_session_002.wav",
+      "label": "healthy",
+      "compressor_family": "reciprocating",
+      "operating_condition": "steady",
+      "machine_id": "machine-001",
+      "session_id": "session-002",
+      "microphone_type": "USB measurement microphone",
+      "microphone_position": "compressor_body_drive_end",
+      "microphone_distance_m": 0.3,
+      "rpm": 1810,
+      "load_percent": 62
+    },
+    {
+      "path": "audio/healthy_machine_002_session_001.wav",
+      "label": "healthy",
+      "compressor_family": "reciprocating",
+      "operating_condition": "steady",
+      "machine_id": "machine-002",
+      "session_id": "session-003",
+      "microphone_type": "USB measurement microphone",
+      "microphone_position": "compressor_body_drive_end",
+      "microphone_distance_m": 0.3,
+      "rpm": 1790,
+      "load_percent": 58
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+name: DCASE AirCompressor Research Benchmark
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install project
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e .
+      - name: Download, verify, train and evaluate
+        run: python scripts/dcase_air_compressor.py --download
+      - name: Upload research artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dcase-air-compressor-research-results
+          path: artifacts/dcase2024/
+          if-no-files-found: error
+          retention-days: 30

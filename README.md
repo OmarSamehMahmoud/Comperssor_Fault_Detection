@@ -160,3 +160,53 @@ compressor-ai attach-evaluation --model-id <MODEL_ID> --report .\\var\\reports\\
 ```
 
 The SQLite registry defaults to `./var/compressor_ai/model_registry.sqlite3`. Evaluation gates default to 90% sensitivity and specificity. Passing both gates changes the registry status to `eligible_for_review`, never to approved or production. Evaluation is binary deviation screening only and is not named fault diagnosis or proof of field validity.
+
+
+## Universal compressor and fault coverage model
+
+The platform's equipment-family catalog and acoustic fault taxonomy are documented in [Compressor Family Catalog](docs/COMPRESSOR_FAMILY_CATALOG.md) and [Fault Taxonomy](docs/FAULT_TAXONOMY.md). The machine-readable family and inference-outcome catalog is [schemas/compressor_family_catalog.json](schemas/compressor_family_catalog.json).
+
+The catalog covers reciprocating, rotary screw, rotary vane, scroll, centrifugal, axial, diaphragm, liquid-ring, Roots/lobe, and explicitly unsupported/other mechanisms. Cataloguing a family does not mean a validated model exists for it. Each family and operating condition advances through separate data, baseline, evaluation, diagnosis, and field-validation states.
+
+The inference contract distinguishes healthy-like, known abnormal, unknown abnormal, out-of-distribution, insufficient audio quality, insufficient context, and inconclusive outcomes. Unknown abnormal sounds must remain unknown until supported by new labeled evidence; the system must not force them into the nearest known fault class.
+
+
+## Asset profiles and dataset validation
+
+The API exposes `GET /api/v1/compressor-families` and family detail endpoints. Asset profiles capture application, construction, drive, stage count, speed, microphone type/position/distance and sample rate. See [Asset Profiles and Dataset Ingestion](docs/ASSET_PROFILES_AND_INGESTION.md).
+
+Validate a manifest before training:
+
+```powershell
+compressor-dataset validate .\\datasets\\my_dataset\\manifest.json
+compressor-dataset validate .\\datasets\\my_dataset\\manifest.json --dataset-root .\\datasets\\my_dataset --verify-files
+```
+
+Manifest validation checks required metadata, supported family IDs, explicit license values and (when requested) file presence and checksums. It does not independently prove label correctness or license rights; those remain source-audit requirements.
+
+
+### Context-matched healthy acoustic signatures
+
+For signature comparison (in addition to baseline deviation screening), start from [`examples/healthy_signature_manifest.template.json`](examples/healthy_signature_manifest.template.json). Replace every audio path and pseudonymous machine/session ID with verified recordings. Keep compressor family and operating condition consistent, and record the same microphone type/position/distance plus measured RPM and numeric load percentage on every recording. The WAV sample rate is read from the audio files. Train with the same `compressor-ai train-baseline` command shown above. The live dashboard will compare against the healthy feature envelope only when the live asset profile and current RPM/load values match the recorded context; otherwise it reports why comparison is unavailable.
+
+
+## Compressor acoustic signature reference library
+
+The platform exposes `GET /api/v1/signature-library` and the family-filtered form `GET /api/v1/signature-library?family_id=reciprocating`. The dashboard's Signature Library groups descriptive observations, possible physical mechanisms, required machine metadata, independent corroboration, and explicit limitations.
+
+The library deliberately does **not** map a single feature to a fault label. Bearing, valve/process, rotor interaction, flow/leakage, looseness, and electrical/drive items are candidate hypotheses only. Geometry-specific frequencies require verified OEM/bearing data and measured speed. The current RPM harmonic profile is not tachometer-based order tracking. Unknown or context-mismatched sounds must remain unknown or inconclusive.
+
+Catalog entries are engineering hypotheses, not field-validated diagnostic rules. Do not use this library for protective trips, safety decisions, or maintenance release decisions.
+
+
+## Geometry-aware theoretical frequency calculator
+
+The API exposes `POST /api/v1/frequency-signatures/calculate` for shaft rotation, rolling-element bearing characteristic frequencies (FTF/BPFO/BPFI/BSF), rotating-element passing frequency, and gear-mesh frequency. Calculations require measured RPM and verified component geometry/counts; missing geometry is never guessed. Results are theoretical references only, not detected audio peaks or confirmed fault diagnoses. The API applies no universal peak-matching tolerance. See [Geometry-Aware Frequency Signatures](docs/GEOMETRY_AWARE_FREQUENCIES.md).
+
+
+The dashboard also supports recording-to-reference frequency comparison using explicitly user-supplied tolerance and verified component geometry. Matches are ranked spectral-peak proximity only, not fault confirmation. See [comparison workflow documentation](docs/GEOMETRY_AWARE_FREQUENCIES.md).
+
+
+## DCASE AirCompressor benchmark
+
+A reproducible, manually triggered healthy-only anomaly-screening experiment is available for the DCASE 2024 AirCompressor subset. It downloads and checksum-verifies the official training/evaluation archives, joins anonymized test recordings to the official ground-truth labels, and exports a research model plus recording-level metrics. See [DCASE AirCompressor Benchmark](docs/DCASE_AIR_COMPRESSOR_BENCHMARK.md). This is a classical baseline for one air-compressor use case, not a universal compressor fault classifier. Dataset licensing is CC BY-NC-SA 4.0; do not redistribute the archives.

@@ -29,6 +29,13 @@ def main() -> None:
     split_parser.add_argument("--output", type=Path, required=True)
     split_parser.add_argument("--seed", type=int, default=42)
 
+    validate_parser = subparsers.add_parser(
+        "validate", help="Validate manifest metadata, family IDs, licenses, and optional audio files"
+    )
+    validate_parser.add_argument("manifest", type=Path)
+    validate_parser.add_argument("--dataset-root", type=Path)
+    validate_parser.add_argument("--verify-files", action="store_true")
+
     args = parser.parse_args()
     if args.command == "inspect":
         report = inspect_dataset(args.root)
@@ -38,6 +45,37 @@ def main() -> None:
             args.output.write_text(rendered + "\n", encoding="utf-8")
         else:
             print(rendered)
+        return
+
+    if args.command == "validate":
+        if args.verify_files and args.dataset_root is None:
+            parser.error("--dataset-root is required with --verify-files")
+        records = load_manifest(
+            args.manifest,
+            dataset_root=args.dataset_root,
+            verify_files=args.verify_files,
+        )
+        catalog_path = Path(__file__).resolve().parent / "data" / "compressor_family_catalog.json"
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        known_families = {item["id"] for item in catalog.get("families", [])}
+        errors = []
+        for record in records:
+            if record["compressor_family"] not in known_families:
+                errors.append(
+                    f"{record['sample_id']}: unknown compressor_family "
+                    f"{record['compressor_family']!r}"
+                )
+            license_name = str(record["license"]).strip()
+            if license_name.upper().startswith("REPLACE_") or license_name.lower() in {"unknown", "n/a"}:
+                errors.append(f"{record['sample_id']}: license must be verified before use")
+        if errors:
+            raise SystemExit("\n".join(errors))
+        print(
+            json.dumps(
+                {"status": "valid", "records": len(records), "families": sorted({r["compressor_family"] for r in records}), "file_verification": args.verify_files},
+                indent=2,
+            )
+        )
         return
 
     records = load_manifest(args.manifest)
