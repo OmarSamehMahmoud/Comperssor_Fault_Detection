@@ -52,6 +52,16 @@ def main() -> None:
     feature_parser.add_argument("--source", default=None, help="Optional Parquet URL")
     feature_parser.add_argument("--output-dir", type=Path, default=Path("artifacts/iitk_features"))
     feature_parser.add_argument("--folds", type=int, default=5)
+    audio_parser = subparsers.add_parser(
+        "iitk-audio-benchmark", help="Train an exploratory 8-state Log-Mel audio classifier"
+    )
+    audio_parser.add_argument("--dataset-root", type=Path, required=True)
+    audio_parser.add_argument("--output-dir", type=Path, default=Path("artifacts/iitk_audio"))
+    audio_parser.add_argument("--license", required=True, help="Exact reviewed archive license identifier")
+    audio_parser.add_argument("--license-reviewed", action="store_true")
+    audio_parser.add_argument("--expected-per-class", type=int, default=225)
+    audio_parser.add_argument("--test-size", type=float, default=0.20)
+    audio_parser.add_argument("--seed", type=int, default=42)
     raw_parser = subparsers.add_parser(
         "iitk-raw-inspect", help="Inspect the IITK raw Parquet schema and sample values"
     )
@@ -115,6 +125,21 @@ def main() -> None:
         report_path = args.output_dir / "iitk_feature_benchmark.json"
         print(f"Report: {report_path}")
         return
+    if args.command == "iitk-audio-benchmark":
+        from compressor_ai.iitk_audio_benchmark import run_iitk_audio_benchmark
+
+        report = run_iitk_audio_benchmark(
+            args.dataset_root,
+            args.output_dir,
+            license_id=args.license,
+            license_reviewed=args.license_reviewed,
+            expected_per_class=args.expected_per_class,
+            test_size=args.test_size,
+            seed=args.seed,
+        )
+        print(json.dumps(report, indent=2, ensure_ascii=False))
+        return
+
     if args.command == "iitk-raw-inspect":
         from compressor_ai.iitk_raw_inspect import RAW_DATASET_URL, inspect_raw_parquet
 
