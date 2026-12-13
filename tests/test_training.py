@@ -72,3 +72,29 @@ def test_artifact_tampering_is_detected(tmp_path):
     artifact.write_text(json.dumps(data))
     with pytest.raises(ValueError, match="integrity"):
         load_baseline_artifact(artifact)
+
+
+
+def test_score_reports_frame_level_persistence_without_fault_diagnosis(tmp_path):
+    entries = []
+    for i, (machine, session, freq) in enumerate(
+        [("m1", "s1", 100), ("m1", "s2", 101), ("m2", "s3", 99)]
+    ):
+        audio = tmp_path / f"healthy_{i}.wav"
+        write_audio(audio, freq)
+        entries.append(entry(audio, machine, session))
+    manifest = build_manifest(tmp_path, entries)
+    artifact = tmp_path / "baseline.json"
+    train_healthy_baseline(
+        manifest, artifact, expected_family="reciprocating",
+        expected_operating_condition="steady",
+    )
+
+    result = score_audio(tmp_path / "healthy_0.wav", artifact)
+    summary = result["frame_summary"]
+    assert summary["frame_count"] >= 1
+    assert 0 <= summary["flagged_frame_count"] <= summary["frame_count"]
+    assert 0.0 <= summary["flagged_frame_ratio"] <= 1.0
+    assert summary["longest_consecutive_flagged_frames"] <= summary["frame_count"]
+    assert len(summary["flagged_frame_indices"]) == summary["flagged_frame_count"]
+    assert "fault_diagnosis" not in result
