@@ -47,7 +47,8 @@ This first implementation is a transparent signal-processing baseline. It is not
 │   ├── test_features.py
 │   ├── test_anomaly.py
 │   ├── test_datasets.py
-│   └── test_cli.py
+│   ├── test_cli.py
+│   └── test_api.py
 ├── schemas/dataset_manifest.schema.json
 ├── examples/dataset_manifest.template.json
 ├── datasets/registry.json
@@ -70,6 +71,30 @@ python -m pip install --upgrade pip
 python -m pip install -e ".[dev]"
 pytest
 ```
+
+## Local API — first platform workflow
+
+Install the development/platform dependencies and start the local API:
+
+```bash
+python -m pip install -e ".[dev]"
+compressor-api
+```
+
+Open the interactive API documentation at `http://127.0.0.1:8000/docs`.
+
+The first endpoint accepts a WAV/FLAC/OGG/AIFF recording at `POST /api/v1/audio/analyze`, validates it, calculates transparent acoustic features, stores the recording on disk, and persists metadata/results in SQLite. Analysis history is available at `GET /api/v1/analyses`.
+
+Example request:
+
+```bash
+curl -X POST "http://127.0.0.1:8000/api/v1/audio/analyze" \
+  -F "compressor_family=reciprocating" \
+  -F "asset_id=compressor-001" \
+  -F "file=@recording.wav"
+```
+
+The API currently returns `analysis_only`: it does not claim anomaly detection or named fault diagnosis because no validated compressor-specific model is configured yet. Uploads are limited to 25 MiB and 60 seconds. Data is stored under `./var/compressor_ai` by default; set `COMPRESSOR_AI_DATA_DIR` to change the location.
 
 ## Dataset and validation principles
 
