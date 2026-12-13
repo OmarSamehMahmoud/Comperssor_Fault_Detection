@@ -24,21 +24,6 @@ from dcase_air_compressor import (
     safe_extract,
 )
 
-from dcase_air_compressor import (
-    LICENSE,
-    TEST_MD5,
-    TEST_URL,
-    TRAIN_MD5,
-    TRAIN_URL,
-    classification_metrics,
-    download_ground_truth,
-    download_verified,
-    find_audio_dir,
-    read_ground_truth,
-    roc_auc,
-    safe_extract,
-)
-
 from compressor_ai.dcase_autoencoder import (
     AETrainingConfig,
     _torch_components,
@@ -48,9 +33,6 @@ from compressor_ai.dcase_autoencoder import (
     train_autoencoder,
     windows_from_recordings,
 )
-
-
-
 
 def score_recording(path: Path, model: Any) -> float:
     samples, sample_rate = sf.read(path, dtype="float32", always_2d=True)
