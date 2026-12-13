@@ -156,6 +156,18 @@
         "process_gas",
         "specialized"
       ]
+    },
+    {
+      "id": "unclassified_compressor",
+      "label": "Unclassified compressor",
+      "mechanism": "unknown",
+      "examples": [
+        "compressor_family_not_yet_identified"
+      ],
+      "applications": [
+        "unknown"
+      ],
+      "notes": "Use when the source identifies a compressor but does not establish its mechanism. This profile is eligible for metadata storage only; do not route to a family-specific diagnostic model."
     }
   ],
   "asset_attributes": [
