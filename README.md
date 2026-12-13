@@ -202,3 +202,6 @@ Catalog entries are engineering hypotheses, not field-validated diagnostic rules
 ## Geometry-aware theoretical frequency calculator
 
 The API exposes `POST /api/v1/frequency-signatures/calculate` for shaft rotation, rolling-element bearing characteristic frequencies (FTF/BPFO/BPFI/BSF), rotating-element passing frequency, and gear-mesh frequency. Calculations require measured RPM and verified component geometry/counts; missing geometry is never guessed. Results are theoretical references only, not detected audio peaks or confirmed fault diagnoses. The API applies no universal peak-matching tolerance. See [Geometry-Aware Frequency Signatures](docs/GEOMETRY_AWARE_FREQUENCIES.md).
+
+
+The dashboard also supports recording-to-reference frequency comparison using explicitly user-supplied tolerance and verified component geometry. Matches are ranked spectral-peak proximity only, not fault confirmation. See [comparison workflow documentation](docs/GEOMETRY_AWARE_FREQUENCIES.md).
