@@ -82,6 +82,14 @@ compressor-dataset iitk-audio-benchmark \\
   --license-reviewed
 ```
 
+## First IITK Log-Mel run — preliminary result
+
+The first official-archive run completed on all 1,800 WAV recordings. The stratified random recording-level holdout used 1,440 training and 360 test recordings (45 per class in the test partition). The 64-band Log-Mel summary + RBF-SVM produced 1.000 accuracy, 1.000 balanced accuracy, and 1.000 macro-F1 on that holdout; training-partition 5-fold macro-F1 was 0.9979 ± 0.0028. All eight classes had 45/45 correct test predictions in this split. The model and JSON report were uploaded as the `iitk-logmel-audio-baseline` GitHub Actions artifact.
+
+**Interpretation warning:** these near-perfect results are only a preliminary within-dataset random recording split. The archive represents one physical compressor and does not publish session IDs or microphone-position metadata. The scores may reflect acquisition/session or source-specific signatures, and do not establish generalization to unseen recording sessions, compressors, compressor types, or field installations. Treat this as a pipeline smoke-test and a hypothesis to investigate, not validated diagnostic performance. Before using the score in a product or presentation, run duplicate/content-similarity checks, inspect recording order and acquisition structure, and obtain independent-machine recordings for a group-held-out evaluation.
+
+Artifact from CI run #449: https://github.com/OmarSamehMahmoud/Comperssor_Fault_Detection/actions/runs/49170587878/artifacts/16699452572
+
 ## Current decision
 
 The IITK archive is the preferred first named-fault compressor benchmark, subject to checking its archive license and provenance. The Zenodo 2024 air-compressor record is useful for acoustic anomaly/noise detection, but its anomaly IDs are not named internal faults and its exact license must be verified. DCASE 2024 AirCompressor subsets are non-commercial research candidates only. MIMII is auxiliary only. No dataset has been ingested or redistributed by this repository yet.
