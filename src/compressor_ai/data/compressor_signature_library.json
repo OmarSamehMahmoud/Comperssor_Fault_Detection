@@ -427,7 +427,7 @@
       ]
     },
     {
-      "family_id": "roots_blower",
+      "family_id": "roots_lobe",
       "label": "Roots / lobe",
       "mechanism_focus": [
         "lobe passage and timing",
@@ -448,7 +448,7 @@
       ]
     },
     {
-      "family_id": "other_dynamic",
+      "family_id": "dynamic_other",
       "label": "Other dynamic",
       "mechanism_focus": [
         "OEM-specific rotor and stator interaction",
@@ -467,7 +467,7 @@
       ]
     },
     {
-      "family_id": "other_positive_displacement",
+      "family_id": "positive_displacement_other",
       "label": "Other positive displacement",
       "mechanism_focus": [
         "OEM-specific displacement cycle",
@@ -486,7 +486,7 @@
       ]
     },
     {
-      "family_id": "unclassified",
+      "family_id": "unclassified_compressor",
       "label": "Unclassified",
       "mechanism_focus": [
         "No mechanism assumptions until machine construction is identified"
