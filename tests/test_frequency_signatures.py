@@ -2,7 +2,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from compressor_ai.api import create_app
-
 from compressor_ai.frequency_signatures import calculate_frequency_signatures
 
 
