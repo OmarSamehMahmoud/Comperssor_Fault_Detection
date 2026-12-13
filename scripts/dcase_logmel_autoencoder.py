@@ -24,8 +24,8 @@ from dcase_air_compressor import (
 )
 
 from compressor_ai.dcase_autoencoder import (
-    AETrainingConfig,
     N_MELS,
+    AETrainingConfig,
     _torch_components,
     context_windows,
     fit_model_residual_precision,
