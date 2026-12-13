@@ -180,18 +180,16 @@ def reconstruction_score(model: Any, windows: np.ndarray, batch_size: int = 512)
 def residual_covariance_precision(
     residual_windows: np.ndarray, ridge: float = 1e-4
 ) -> np.ndarray:
-    """Estimate a regularized 5x5 covariance precision from 640-D AE residuals."""
+    """Estimate a regularized 128x128 mel-bin covariance precision from residuals."""
     if residual_windows.ndim != 2 or residual_windows.shape[1] != INPUT_DIM:
         raise ValueError(f"Residual windows must have shape [N, {INPUT_DIM}]")
     if residual_windows.shape[0] < 2:
         raise ValueError("At least two residual windows are required")
-    residuals = residual_windows.reshape(
-        -1, CONTEXT_FRAMES, N_MELS
-    ).transpose(0, 2, 1)
-    vectors = residuals.reshape(-1, CONTEXT_FRAMES)
+    residuals = residual_windows.reshape(-1, CONTEXT_FRAMES, N_MELS)
+    vectors = residuals.reshape(-1, N_MELS)
     covariance = np.cov(vectors, rowvar=False, ddof=1)
-    scale = max(float(np.trace(covariance) / CONTEXT_FRAMES), 1e-8)
-    covariance = covariance + np.eye(CONTEXT_FRAMES) * scale * ridge
+    scale = max(float(np.trace(covariance) / N_MELS), 1e-8)
+    covariance = covariance + np.eye(N_MELS) * scale * ridge
     return np.linalg.pinv(covariance, hermitian=True).astype(np.float64)
 
 
@@ -201,17 +199,13 @@ def mahalanobis_scores_from_residuals(
     """Return one mean temporal Mahalanobis score for each 640-D context."""
     if residual_windows.ndim != 2 or residual_windows.shape[1] != INPUT_DIM:
         raise ValueError(f"Residual windows must have shape [N, {INPUT_DIM}]")
-    if precision.shape != (CONTEXT_FRAMES, CONTEXT_FRAMES):
-        raise ValueError(
-            f"Precision must have shape [{CONTEXT_FRAMES}, {CONTEXT_FRAMES}]"
-        )
-    residuals = residual_windows.reshape(
-        -1, CONTEXT_FRAMES, N_MELS
-    ).transpose(0, 2, 1)
-    per_mel = np.einsum(
+    if precision.shape != (N_MELS, N_MELS):
+        raise ValueError(f"Precision must have shape [{N_MELS}, {N_MELS}]")
+    residuals = residual_windows.reshape(-1, CONTEXT_FRAMES, N_MELS)
+    per_frame = np.einsum(
         "nfi,ij,nfj->nf", residuals, precision, residuals, optimize=True
     )
-    return np.maximum(np.mean(per_mel, axis=1), 0.0)
+    return np.maximum(np.mean(per_frame, axis=1), 0.0)
 
 
 def fit_model_residual_precision(
@@ -236,8 +230,7 @@ def fit_model_residual_precision(
             residual = (batch - model(batch)).cpu().numpy()
             vectors = (
                 residual.reshape(-1, CONTEXT_FRAMES, N_MELS)
-                .transpose(0, 2, 1)
-                .reshape(-1, CONTEXT_FRAMES)
+                .reshape(-1, N_MELS)
                 .astype(np.float64)
             )
             count += len(vectors)
@@ -245,8 +238,8 @@ def fit_model_residual_precision(
             cross += vectors.T @ vectors
     covariance = (cross - np.outer(total, total) / count) / max(count - 1, 1)
     covariance = (covariance + covariance.T) * 0.5
-    scale = max(float(np.trace(covariance) / CONTEXT_FRAMES), 1e-8)
-    covariance += np.eye(CONTEXT_FRAMES) * scale * ridge
+    scale = max(float(np.trace(covariance) / N_MELS), 1e-8)
+    covariance += np.eye(N_MELS) * scale * ridge
     return np.linalg.pinv(covariance, hermitian=True)
 
 
