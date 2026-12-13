@@ -6,13 +6,13 @@
 - [x] Add baseline acoustic features.
 - [x] Add robust healthy-baseline anomaly detector.
 - [x] Add unit tests and GitHub Actions CI.
-- [ ] Confirm first CI run and fix any environment-specific failures.
+- [x] Confirm CI on Python 3.11 and 3.12; fix lint failure.
 
 ## Phase 1 — Dataset ingestion
-- [ ] Dataset registry and metadata manifest schema.
+- [x] Dataset metadata manifest schema and template.
 - [ ] Reproducible import scripts with license checks.
-- [ ] Dataset inspection reports (duration, sample rate, channels, class balance).
-- [ ] Leakage-safe train / validation / test split tooling.
+- [x] Audio dataset inspection reports (duration, sample rate, channels, and file errors).
+- [x] Deterministic machine-group train / validation / test split tooling.
 
 ## Phase 2 — Compressor-family baselines
 - [ ] Air-compressor baseline using verified public recordings.
@@ -39,3 +39,6 @@
 - [ ] Hardware-in-the-loop and field validation.
 
 A roadmap item is complete only when its code, tests, documentation, and evidence are committed to GitHub.
+
+
+Phase 1 progress: the initial Dataset Manager is implemented and covered by unit tests. Reproducible source-specific import adapters, license verification, and richer class-balance reporting remain open.
