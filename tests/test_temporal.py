@@ -74,3 +74,17 @@ def test_temporal_summary_marks_missing_operating_context_incomplete():
         _sample(3, 1.2, False, None),
     ])
     assert result["operating_context_status"] == "incomplete"
+
+
+def test_temporal_state_is_context_confounded_when_rpm_load_change_with_flags():
+    samples = [
+        _sample(1, 5.0, True, 1500),
+        _sample(2, 5.5, True, 1700),
+        _sample(3, 6.0, True, 1900),
+    ]
+    samples[0]["load_percent"] = 35.0
+    samples[1]["load_percent"] = 55.0
+    samples[2]["load_percent"] = 75.0
+    result = summarize_temporal_samples(samples)
+    assert result["state"] == "operating_context_changed_review"
+    assert result["operating_context_status"] == "changed_during_window"
