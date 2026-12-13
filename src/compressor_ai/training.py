@@ -12,6 +12,7 @@ import numpy as np
 from compressor_ai.anomaly import RobustBaselineDetector
 from compressor_ai.audio import frame_audio, load_audio
 from compressor_ai.features import extract_features
+from compressor_ai.signature import compare_signature
 
 ARTIFACT_SCHEMA = "compressor-ai-healthy-baseline/v1"
 
@@ -39,6 +40,8 @@ def train_healthy_baseline(manifest_path: str | Path, output_path: str | Path, *
         raise ValueError("expected_family and expected_operating_condition are required")
     sessions, machines, blocks, provenance = set(), set(), [], []
     expected_names = None
+    sample_rates, microphone_types, microphone_positions = set(), set(), set()
+    microphone_distances, rpms, loads = [], [], []
     for item in records:
         if not isinstance(item, dict):
             raise TypeError("each recording entry must be an object")
@@ -55,6 +58,19 @@ def train_healthy_baseline(manifest_path: str | Path, output_path: str | Path, *
         if not audio_path.is_file():
             raise FileNotFoundError(audio_path)
         recording = load_audio(audio_path)
+        sample_rates.add(int(recording.sample_rate))
+        mic_type = item.get("microphone_type") or item.get("microphone")
+        mic_position = item.get("microphone_position")
+        if mic_type: microphone_types.add(str(mic_type).strip().casefold())
+        if mic_position: microphone_positions.add(str(mic_position).strip().casefold())
+        if item.get("microphone_distance_m") is not None:
+            microphone_distances.append(float(item["microphone_distance_m"]))
+        rpm_value = item.get("rpm", item.get("observed_speed_rpm"))
+        if rpm_value is not None: rpms.append(float(rpm_value))
+        load_value = item.get("load_percent", item.get("load"))
+        if load_value is not None:
+            if isinstance(load_value, str): load_value = load_value.strip().removesuffix("%")
+            loads.append(float(load_value))
         frame_length = min(recording.sample_rate, recording.samples.size)
         frames = frame_audio(recording.samples, frame_length, max(1, frame_length // 2))
         matrix, names = extract_features(frames, recording.sample_rate)
@@ -68,8 +84,33 @@ def train_healthy_baseline(manifest_path: str | Path, output_path: str | Path, *
         raise ValueError(f"at least {min_sessions} distinct sessions are required")
     if len(machines) < 2:
         raise ValueError("healthy baseline requires recordings from at least two machines")
+    if len(sample_rates) != 1:
+        raise ValueError("all healthy signature recordings must use the same sample rate")
+    if len(microphone_types) > 1 or len(microphone_positions) > 1:
+        raise ValueError("healthy signature recordings must use a consistent microphone type and position")
     features = np.vstack(blocks)
     detector = RobustBaselineDetector(threshold=threshold).fit(features)
+    distance_median = float(np.median(microphone_distances)) if len(microphone_distances) == len(records) else None
+    if distance_median is not None and any(abs(value-distance_median) > max(0.05,distance_median*0.20) for value in microphone_distances):
+        distance_median = None
+    signature_profile = {
+        "feature_names": list(expected_names or ()),
+        "feature_q05": np.quantile(features,0.05,axis=0).tolist(),
+        "feature_median": np.median(features,axis=0).tolist(),
+        "feature_q95": np.quantile(features,0.95,axis=0).tolist(),
+        "reference_context": {
+            "sample_rate_hz": next(iter(sample_rates)),
+            "microphone_type": next(iter(microphone_types)) if len(microphone_types)==1 else None,
+            "microphone_position": next(iter(microphone_positions)) if len(microphone_positions)==1 else None,
+            "microphone_distance_m": distance_median,
+            "rpm_min": min(rpms) if len(rpms)==len(records) else None,
+            "rpm_max": max(rpms) if len(rpms)==len(records) else None,
+            "rpm_median": float(np.median(rpms)) if len(rpms)==len(records) else None,
+            "load_min": min(loads) if len(loads)==len(records) else None,
+            "load_max": max(loads) if len(loads)==len(records) else None,
+            "load_median": float(np.median(loads)) if len(loads)==len(records) else None,
+        },
+    }
     payload = {
         "schema": ARTIFACT_SCHEMA, "status": "research_unvalidated",
         "intended_use": "healthy-baseline acoustic deviation screening only",
@@ -81,6 +122,7 @@ def train_healthy_baseline(manifest_path: str | Path, output_path: str | Path, *
         "training_frame_count": int(features.shape[0]), "training_recording_count": len(provenance),
         "distinct_machine_count": len(machines), "distinct_session_count": len(sessions),
         "recordings": provenance,
+        "acoustic_signature": signature_profile,
         "evaluation": {"status": "not_evaluated", "holdout_required": True,
                        "split_unit": "machine_and_session"},
     }
@@ -102,7 +144,7 @@ def load_baseline_artifact(path: str | Path) -> dict[str, Any]:
         raise ValueError("artifact status is not eligible for research screening")
     return artifact
 
-def score_audio(path: str | Path, artifact_path: str | Path) -> dict[str, Any]:
+def score_audio(path: str | Path, artifact_path: str | Path, *, context: dict[str, Any] | None = None) -> dict[str, Any]:
     """Return deviation scores only; never emit a fault name or diagnosis."""
     artifact = load_baseline_artifact(artifact_path)
     recording = load_audio(path)
@@ -114,6 +156,13 @@ def score_audio(path: str | Path, artifact_path: str | Path) -> dict[str, Any]:
     detector = RobustBaselineDetector(threshold=float(artifact["threshold"]),
         median_=np.asarray(artifact["median"], dtype=float),
         scale_=np.asarray(artifact["scale"], dtype=float))
+    signature_comparison = compare_signature(
+        matrix, names, artifact.get("acoustic_signature", {}), context
+    ) if artifact.get("acoustic_signature") else {
+        "status": "signature_unavailable", "comparable": False,
+        "feature_comparisons": [],
+        "interpretation": "This artifact does not contain a healthy acoustic signature profile.",
+    }
     scores = detector.score_samples(matrix)
     flagged = scores >= detector.threshold
     flagged_indices = np.flatnonzero(flagged)
@@ -136,6 +185,7 @@ def score_audio(path: str | Path, artifact_path: str | Path) -> dict[str, Any]:
         "operating_condition": artifact["operating_condition"],
         "anomaly_candidate": bool(flagged_count > 0),
         "persistence_candidate": persistent_candidate,
+        "signature_comparison": signature_comparison,
         "max_deviation_score": float(np.max(scores)),
         "median_deviation_score": float(np.median(scores)),
         "p95_deviation_score": float(np.quantile(scores, 0.95)),
