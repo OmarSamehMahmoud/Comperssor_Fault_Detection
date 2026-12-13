@@ -10,7 +10,6 @@ import numpy as np
 
 from compressor_ai.anomaly import RobustBaselineDetector
 from compressor_ai.audio import frame_audio, load_audio
-from compressor_ai.training import _canonical_json, load_baseline_artifact
 
 
 def evaluate_baseline(
@@ -27,7 +26,7 @@ def evaluate_baseline(
     Labels must be exactly 'healthy' or 'abnormal'. No named fault classes are
     inferred. Thresholds are fixed by the artifact; the holdout is not tuned.
     """
-    artifact = load_baseline_artifact(artifact_path)
+    from compressor_ai.training import load_baseline_artifact\n\n    artifact = load_baseline_artifact(artifact_path)
     manifest_file = Path(manifest_path).resolve()
     manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
     records = manifest.get("recordings")
@@ -131,7 +130,7 @@ def evaluate_baseline(
             "Passing gates only makes the model eligible for human review.",
         ],
     }
-    payload["report_sha256"] = hashlib.sha256(_canonical_json(payload)).hexdigest()
+    payload["report_sha256"] = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()).hexdigest()
     destination = Path(output_path)
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_text(json.dumps(payload, indent=2, allow_nan=False) + "\n", encoding="utf-8")
