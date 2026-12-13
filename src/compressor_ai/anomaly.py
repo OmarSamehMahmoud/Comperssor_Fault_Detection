@@ -183,7 +183,7 @@ class RobustBaselineDetector:
         output = Path(path)
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text(
-            json.dumps(self.to_dict(), indent=2, ensure_ascii=False) + "\\n",
+            json.dumps(self.to_dict(), indent=2, ensure_ascii=False) + "\n",
             encoding="utf-8",
         )
 
