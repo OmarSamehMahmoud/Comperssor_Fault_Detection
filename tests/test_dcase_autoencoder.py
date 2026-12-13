@@ -50,7 +50,7 @@ def test_selective_mahalanobis_precision_and_scores_are_finite():
     )
     precision = residual_covariance_precision(residuals)
     scores = mahalanobis_scores_from_residuals(residuals, precision)
-    assert precision.shape == (CONTEXT_FRAMES, CONTEXT_FRAMES)
+    assert precision.shape == (N_MELS, N_MELS)
     assert np.all(np.isfinite(precision))
     assert np.allclose(precision, precision.T)
     assert scores.shape == (24,)
@@ -63,5 +63,5 @@ def test_selective_mahalanobis_rejects_invalid_shapes():
         residual_covariance_precision(np.zeros((4, INPUT_DIM - 1)))
     with pytest.raises(ValueError, match="Precision"):
         mahalanobis_scores_from_residuals(
-            np.zeros((4, INPUT_DIM)), np.eye(CONTEXT_FRAMES - 1)
+            np.zeros((4, INPUT_DIM)), np.eye(N_MELS - 1)
         )
