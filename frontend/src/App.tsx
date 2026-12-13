@@ -684,7 +684,7 @@ function App() {
           <a className="nav-item" href="#live-monitor"><span>◉</span> Live monitoring</a>
           <a className="nav-item" href="#analysis"><span>⌁</span> Acoustic analysis</a>
           <a className="nav-item" href="#signature-library"><span>⌘</span> Signature library</a>
-          <a className="nav-item muted" href="#models"><span>✳</span> AI workbench</a>
+          <a className="nav-item" href="#models"><span>✳</span> Model registry</a>
         </nav>
         <div className="sidebar-bottom">
           <div className="local-card"><span className="local-dot" /> LOCAL MODE <small>Data stays on this machine</small></div>
@@ -730,12 +730,16 @@ function App() {
                 <label>Compressor family<select value={family} onChange={(event) => setFamily(event.target.value)}>
                   <option value="reciprocating">Reciprocating / piston</option>
                   <option value="rotary_screw">Rotary screw</option>
+                  <option value="rotary_vane">Rotary vane</option>
                   <option value="scroll">Scroll</option>
                   <option value="centrifugal">Centrifugal</option>
-                  <option value="rotary_vane">Rotary vane</option>
-                  <option value="diaphragm">Diaphragm</option>
                   <option value="axial">Axial</option>
-                  <option value="other">Other / configurable</option>
+                  <option value="diaphragm">Diaphragm</option>
+                  <option value="liquid_ring">Liquid ring</option>
+                  <option value="roots_lobe">Roots / lobe</option>
+                  <option value="dynamic_other">Other dynamic compressor</option>
+                  <option value="positive_displacement_other">Other positive-displacement compressor</option>
+                  <option value="unclassified_compressor">Unclassified compressor</option>
                 </select></label>
                 <label>Location<input value={location} onChange={(event) => setLocation(event.target.value)} placeholder="Factory / production line" /></label>
                 <label>Microphone type<input value={microphoneType} onChange={(event) => setMicrophoneType(event.target.value)} placeholder="e.g. USB measurement microphone" /></label>
@@ -1010,6 +1014,26 @@ function App() {
             <div className="panel-heading"><div><span className="eyebrow">DSP FEATURE SUMMARY</span><h3>Extracted acoustic features</h3></div><span className="count-badge">{Object.keys(analysisResult.features).length} features</span></div>
             <div className="feature-grid">{Object.entries(analysisResult.features).map(([name, values]) => <div className="feature-tile" key={name}><span>{name.replaceAll("_", " ")}</span><strong>{values.mean.toFixed(4)}</strong><small>Maximum {values.max.toFixed(4)}</small></div>)}</div>
           </article>}
+        </section>
+        <section className="model-registry-section" id="models">
+          <div className="section-heading">
+            <div><span className="eyebrow">MODEL GOVERNANCE</span><h2>Baseline model registry</h2><p>Inspect registered research models and their evaluation state. Model registration alone does not mean field approval.</p></div>
+            <span className="research-tag">NO PRODUCTION-APPROVED MODELS</span>
+          </div>
+          <article className="panel">
+            <div className="panel-heading"><div><span className="eyebrow">REGISTERED ARTIFACT METADATA</span><h3>Available baseline models</h3></div><span className="count-badge">{models.length} registered</span></div>
+            {models.length === 0 ? <div className="empty-state"><strong>No baseline models registered</strong><span>Train a healthy-only baseline from curated recordings, then register its artifact with the CLI.</span></div> : (
+              <div className="model-registry-grid">{models.map((model) => (
+                <article className="model-registry-card" key={model.id}>
+                  <div className="model-registry-heading"><strong>{model.compressor_family.replaceAll("_", " ")}</strong><span className={`status-tag ${model.status}`}>{model.status.replaceAll("_", " ")}</span></div>
+                  <div className="model-registry-condition">{model.operating_condition.replaceAll("_", " ")}</div>
+                  <div className="model-registry-meta"><span>Evaluation state</span><strong>{model.evaluation_status.replaceAll("_", " ")}</strong></div>
+                  <small title={model.id}>Model ID · {model.id}</small>
+                </article>
+              ))}</div>
+            )}
+            <p className="analysis-disclaimer">Only compatible research models are selectable for live monitoring and baseline screening. Artifact paths and private model contents are not exposed in the dashboard.</p>
+          </article>
         </section>
         <section className="signature-library-section" id="signature-library">
           <div className="section-heading">
