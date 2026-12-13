@@ -92,6 +92,32 @@ jobs:
           name: iitk-official-archive-audit
           path: iitk-official-archive-audit.json
           if-no-files-found: error
+      - name: Install supervised audio benchmark dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[research-audio]"
+      - name: Extract the reviewed audio archive
+        run: |
+          mkdir -p data/iitk-source/extracted
+          unzip -q data/iitk-source/AirCompressorDataset.zip -d data/iitk-source/extracted
+      - name: Train and evaluate the 8-state Log-Mel baseline
+        run: |
+          compressor-dataset iitk-audio-benchmark \
+            --dataset-root data/iitk-source/extracted/AirCompressorDataset \
+            --output-dir artifacts/iitk_audio \
+            --license "IITK Air Compressor Dataset license.txt (BSD-2-Clause-style)" \
+            --license-reviewed \
+            --expected-per-class 225 \
+            --test-size 0.20 \
+            --seed 42
+      - name: Upload trained baseline and evaluation report
+        uses: actions/upload-artifact@v4
+        with:
+          name: iitk-logmel-audio-baseline
+          path: |
+            artifacts/iitk_audio/iitk_audio_benchmark.json
+            artifacts/iitk_audio/iitk_logmel_svc.joblib
+          if-no-files-found: error
 
   frontend-build:
     name: Frontend production build
