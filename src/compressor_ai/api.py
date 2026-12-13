@@ -18,6 +18,7 @@ from fastapi import Body, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
+from compressor_ai.acoustic_diagnostics import analyze_acoustic_signatures
 from compressor_ai.audio import frame_audio, validate_audio
 from compressor_ai.features import extract_features
 from compressor_ai.quality import assess_audio_quality
@@ -449,6 +450,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
         try:
             spectral_analysis = summarize_spectrum(mono, int(sample_rate))
             spectrogram = summarize_spectrogram(mono, int(sample_rate))
+            acoustic_diagnostics = analyze_acoustic_signatures(mono, int(sample_rate), rpm)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=f"Unable to summarize live spectrum: {exc}") from exc
         try:
@@ -477,6 +479,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
             **result, "status": "research_screening_only", "fault_diagnosis": None,
             "spectral_analysis": spectral_analysis,
             "spectrogram": spectrogram,
+            "acoustic_diagnostics": acoustic_diagnostics,
             "message": "Live acoustic deviation screening only; spectral descriptors are not fault signatures and this is not a validated diagnosis or production alarm.",
         }
         with closing(_database(root)) as connection:

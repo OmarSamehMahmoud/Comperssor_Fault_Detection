@@ -120,3 +120,15 @@ valid for baseline screening but signature matching will explicitly be unavailab
 
 
 A ready-to-edit manifest is provided at `examples/healthy_signature_manifest.template.json`. Its example values are placeholders, not real compressor measurements or training data. Replace all paths and metadata before running training.
+
+
+## Advanced acoustic signal descriptors
+
+Accepted live chunks now include `decision.acoustic_diagnostics`:
+
+- **Harmonic analysis:** finds spectral peaks near integer multiples of supplied RPM/60. RPM is an input measurement; no compressor mechanism, cylinder count, or fault frequency is assumed.
+- **Envelope spectrum:** band-pass filters a configurable high-frequency carrier band (default 500 Hz to the lower of 5 kHz or 90% of Nyquist), computes the Hilbert envelope, then reports modulation peaks.
+- **Spectral kurtosis:** estimates excess kurtosis per frequency bin across short-time power spectra and reports the strongest bins. This can highlight intermittent/non-Gaussian energy, but is sensitive to operating context and noise.
+- **Shaft-order profile:** reports peaks by integer multiples of average shaft frequency. This is a fixed-speed FFT estimate, **not true tachometer-based order tracking**: it does not resample by shaft angle or compensate for speed variation.
+
+All outputs are descriptive research signals. They do not identify a bearing, valve, piston, winding, lubrication, leakage, or other named fault. Validate with synchronized tachometer/vibration references, controlled seeded-fault experiments, and machine/session-disjoint field data before drawing diagnostic conclusions.

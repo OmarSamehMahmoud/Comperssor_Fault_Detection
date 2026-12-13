@@ -546,6 +546,12 @@ def test_live_monitoring_session_chunk_ingest_and_stop(tmp_path):
     assert spectrogram["status"] == "descriptive_time_frequency_spectrogram"
     assert spectrogram["frequency_bin_count"] <= 48
     assert spectrogram["time_bin_count"] <= 64
+    diagnostics = chunk_body["decision"]["acoustic_diagnostics"]
+    assert diagnostics["status"] == "research_signal_descriptors_only"
+    assert diagnostics["harmonic_analysis"]["shaft_frequency_hz"] == pytest.approx(30)
+    assert diagnostics["envelope_spectrum"]["status"] == "descriptive_envelope_spectrum"
+    assert diagnostics["spectral_kurtosis"]["status"] == "descriptive_spectral_kurtosis"
+    assert diagnostics["fault_diagnosis"] is None
     assert chunk_body["decision"]["status"] == "research_screening_only"
     assert chunk_body["decision"]["fault_diagnosis"] is None
 

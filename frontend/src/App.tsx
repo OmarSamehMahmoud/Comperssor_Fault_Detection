@@ -127,6 +127,14 @@ type Spectrogram = {
   normalization: string;
   interpretation: string;
 };
+type AcousticDiagnostics = {
+  status: string;
+  harmonic_analysis: { status: string; rpm: number | null; shaft_frequency_hz: number | null; harmonics: { order: number; target_frequency_hz: number; observed_peak_hz: number; relative_amplitude: number }[] };
+  envelope_spectrum: { status: string; carrier_band_hz: number[] | null; modulation_peaks: { frequency_hz: number; amplitude: number }[] };
+  spectral_kurtosis: { status: string; highest_excess_kurtosis: number; peaks: { frequency_hz: number; excess_kurtosis: number }[] };
+  shaft_order_note: string;
+  fault_diagnosis: null;
+};
 type SignatureComparison = {
   status: string; comparable: boolean;
   missing_reference_fields?: string[]; missing_live_fields?: string[]; mismatched_fields?: string[];
@@ -150,6 +158,7 @@ type LiveChunk = {
     spectral_analysis?: SpectralSummary;
     spectrogram?: Spectrogram;
     signature_comparison?: SignatureComparison;
+    acoustic_diagnostics?: AcousticDiagnostics;
     frame_summary?: { flagged_frame_count?: number; flagged_frame_ratio?: number; longest_consecutive_flagged_frames?: number };
   };
 };
@@ -753,6 +762,33 @@ function App() {
                 </div>)}
               </div>
               <p>{spectral.interpretation}</p>
+            </div>;
+          })()}
+          {liveChunks.at(-1)?.decision.acoustic_diagnostics && (() => {
+            const diagnostics = liveChunks.at(-1)!.decision.acoustic_diagnostics!;
+            const harmonics = diagnostics.harmonic_analysis;
+            const envelope = diagnostics.envelope_spectrum;
+            const kurtosis = diagnostics.spectral_kurtosis;
+            return <div className="live-advanced-diagnostics">
+              <div className="live-chunk-heading"><strong>Advanced acoustic signature analysis</strong><span>DSP research descriptors</span></div>
+              <div className="advanced-diagnostic-grid">
+                <article>
+                  <h4>Harmonic / shaft-order profile</h4>
+                  <p>{harmonics.status === "rpm_required" ? "RPM is required for shaft-order mapping." : `Shaft frequency: ${harmonics.shaft_frequency_hz?.toFixed(2)} Hz at ${harmonics.rpm} RPM`}</p>
+                  {harmonics.harmonics.length ? <div className="advanced-peak-list">{harmonics.harmonics.map((peak) => <span key={peak.order}>Order {peak.order} · {peak.observed_peak_hz.toFixed(1)} Hz · {(peak.relative_amplitude * 100).toFixed(0)}%</span>)}</div> : <small>No measurable harmonic candidates in the available band.</small>}
+                </article>
+                <article>
+                  <h4>Envelope spectrum</h4>
+                  <p>{envelope.status.replaceAll("_", " ")}{envelope.carrier_band_hz ? ` · ${envelope.carrier_band_hz[0]}–${envelope.carrier_band_hz[1]} Hz carrier band` : ""}</p>
+                  {envelope.modulation_peaks.length ? <div className="advanced-peak-list">{envelope.modulation_peaks.slice(0, 6).map((peak) => <span key={peak.frequency_hz}> {peak.frequency_hz.toFixed(1)} Hz</span>)}</div> : <small>No clear modulation peaks reported.</small>}
+                </article>
+                <article>
+                  <h4>Spectral kurtosis</h4>
+                  <p>Highest excess kurtosis: {kurtosis.highest_excess_kurtosis.toFixed(2)}</p>
+                  {kurtosis.peaks.length ? <div className="advanced-peak-list">{kurtosis.peaks.slice(0, 6).map((peak) => <span key={peak.frequency_hz}>{peak.frequency_hz.toFixed(1)} Hz · {peak.excess_kurtosis.toFixed(2)}</span>)}</div> : <small>No eligible spectral bins.</small>}
+                </article>
+              </div>
+              <p>{diagnostics.shaft_order_note} These outputs describe signal behavior; they do not identify a damaged component or a named fault.</p>
             </div>;
           })()}
           {liveChunks.at(-1)?.decision.signature_comparison && (() => {
