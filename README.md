@@ -138,3 +138,11 @@ License to be selected before public redistribution of code or datasets. Dataset
 ## Healthy-baseline research workbench
 
 A curated healthy-only baseline trainer is available in `compressor_ai.training`. It requires explicit healthy labels, one compressor family and operating condition, at least three distinct sessions, and at least two machines. It records source SHA-256 hashes and writes an integrity-checked JSON artifact. Artifacts remain `research_unvalidated`; scoring reports acoustic deviation only and never names a fault. Independent holdout evaluation grouped by machine and session is required before operational use.
+
+Install and run the trainer from the repository environment:
+
+```powershell
+python -m pip install -e ".[dev]"
+compressor-ai train-baseline --manifest .\\data\\healthy-manifest.json --output .\\var\\models\\reciprocating-steady.json --family reciprocating --condition steady
+compressor-ai score --audio .\\data\\inspection.wav --model .\\var\\models\\reciprocating-steady.json
+```
