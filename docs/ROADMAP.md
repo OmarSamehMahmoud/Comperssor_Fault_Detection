@@ -41,15 +41,15 @@
 A roadmap item is complete only when its code, tests, documentation, and evidence are committed to GitHub.
 
 
-Phase 1 progress: the initial Dataset Manager is implemented and covered by unit tests. Reproducible source-specific import adapters, license verification, and richer class-balance reporting remain open.
+Phase 1 progress: the initial Dataset Manager is implemented and covered by unit tests. Platform progress: the API, SQLite asset/event workflow, and first API-connected dashboard screens are now in the repository. CI must pass both Python test matrices and the frontend production build before this platform increment is considered verified. Reproducible source-specific import adapters, license verification, and richer class-balance reporting remain open.
 
 ## Platform delivery track
 
 - [x] Define the full local-first product blueprint and module boundaries.
 - [x] Audit previously discussed upstream repositories and document safe reuse decisions.
 - [x] First offline analysis API: upload, validate, extract acoustic features, and persist metadata/results in SQLite.
-- [ ] Full asset registry and event workflow (initial SQLite analysis history is in place).
-- [ ] Web dashboard: fleet overview, asset detail, analysis history, event inbox.
+- [x] Initial asset registry and event workflow API with SQLite persistence and lifecycle tests.
+- [x] Initial React + TypeScript fleet overview, asset registration, event inbox, and status updates; detailed asset pages, charts, playback, and UI tests remain.
 - [ ] Live microphone capture and streaming analysis.
 - [ ] Model registry, experiment tracking, approval, and rollback.
 - [ ] User roles, audit log, backup/restore, and packaged deployment.
