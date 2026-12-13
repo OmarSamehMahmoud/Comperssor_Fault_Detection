@@ -15,7 +15,12 @@ from typing import Any
 import pandas as pd
 from sklearn.ensemble import ExtraTreesClassifier, RandomForestClassifier
 from sklearn.impute import SimpleImputer
-from sklearn.metrics import balanced_accuracy_score, classification_report, confusion_matrix, f1_score
+from sklearn.metrics import (
+    balanced_accuracy_score,
+    classification_report,
+    confusion_matrix,
+    f1_score,
+)
 from sklearn.model_selection import StratifiedKFold, cross_val_predict
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
@@ -82,7 +87,7 @@ def evaluate_feature_table(frame: pd.DataFrame, *, folds: int = 5, seed: int = 4
     results: dict[str, Any] = {
         "dataset": "EitaNis/iitk-compressor-bearing benchmark/test.parquet",
         "task": "8-state classification from published engineered tabular features",
-        "rows": int(len(data)),
+        "rows": len(data),
         "class_counts": {str(k): int(v) for k, v in counts.sort_index().items()},
         "feature_columns": list(FEATURES),
         "physical_machines": int(data["machine"].nunique()),
