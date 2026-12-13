@@ -46,6 +46,12 @@ def main() -> None:
         help="Confirm that the archive license.txt was read and usage terms were checked",
     )
 
+    feature_parser = subparsers.add_parser(
+        "iitk-feature-benchmark", help="Benchmark published IITK engineered features (not raw audio)"
+    )
+    feature_parser.add_argument("--source", default=None, help="Optional Parquet URL")
+    feature_parser.add_argument("--output-dir", type=Path, default=Path("artifacts/iitk_features"))
+    feature_parser.add_argument("--folds", type=int, default=5)
     validate_parser = subparsers.add_parser(
         "validate", help="Validate manifest metadata, family IDs, licenses, and optional audio files"
     )
@@ -87,6 +93,18 @@ def main() -> None:
         )
         return
 
+    if args.command == "iitk-feature-benchmark":
+        from compressor_ai.iitk_feature_benchmark import DATASET_URL, run_benchmark
+
+        report = run_benchmark(
+            source=args.source or DATASET_URL,
+            output_dir=args.output_dir,
+            folds=args.folds,
+        )
+        for name, metrics in report["models"].items():
+            print(f"{name}: macro-F1={metrics[chr(109)+chr(97)+chr(99)+chr(114)+chr(111)+chr(95)+chr(102)+chr(49)]:.4f}, balanced-accuracy={metrics[chr(98)+chr(97)+chr(108)+chr(97)+chr(110)+chr(99)+chr(101)+chr(100)+chr(95)+chr(97)+chr(99)+chr(99)+chr(117)+chr(114)+chr(97)+chr(99)+chr(121)]:.4f}")
+        print(f"Report: {args.output_dir / chr(105)+chr(105)+chr(116)+chr(107)+chr(95)+chr(102)+chr(101)+chr(97)+chr(116)+chr(117)+chr(114)+chr(101)+chr(95)+chr(98)+chr(101)+chr(110)+chr(99)+chr(104)+chr(109)+chr(97)+chr(114)+chr(107)+chr(46)+chr(106)+chr(115)+chr(111)+chr(110)}")
+        return
     if args.command == "validate":
         if args.verify_files and args.dataset_root is None:
             parser.error("--dataset-root is required with --verify-files")
