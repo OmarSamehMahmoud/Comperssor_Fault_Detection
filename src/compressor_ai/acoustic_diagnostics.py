@@ -180,8 +180,8 @@ def analyze_acoustic_signatures(
         "envelope_spectrum": envelope_spectrum(data, sample_rate),
         "spectral_kurtosis": spectral_kurtosis(data, sample_rate),
         "shaft_order_note": (
-            "RPM-based fixed-speed spectral mapping only; no tachometer pulse, "
-            "angle resampling, or true order tracking is performed."
+            "This is not tachometer-based order tracking: no tachometer pulse, "
+            "angle resampling, or speed-variation compensation is performed."
         ),
         "fault_diagnosis": None,
     }
