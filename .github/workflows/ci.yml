@@ -139,6 +139,22 @@ jobs:
             artifacts/iitk_audio/iitk_audio_benchmark.json
             artifacts/iitk_audio/iitk_logmel_svc.joblib
           if-no-files-found: error
+      - name: Compare compact classifiers on the identical grouped split
+        run: |
+          compressor-dataset iitk-model-comparison \
+            --dataset-root data/iitk-source/extracted/AirCompressorDataset \
+            --output-dir artifacts/iitk_comparison \
+            --license "IITK Air Compressor Dataset license.txt (BSD-2-Clause-style)" \
+            --license-reviewed \
+            --expected-per-class 225 \
+            --test-size 0.20 \
+            --seed 42
+      - name: Upload model comparison and trained models
+        uses: actions/upload-artifact@v4
+        with:
+          name: iitk-model-comparison
+          path: artifacts/iitk_comparison/
+          if-no-files-found: error
 
   frontend-build:
     name: Frontend production build
