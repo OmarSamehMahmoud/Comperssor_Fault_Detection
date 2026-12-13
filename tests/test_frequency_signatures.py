@@ -108,3 +108,68 @@ def test_frequency_calculation_api_rejects_invalid_geometry(tmp_path):
         },
     )
     assert response.status_code == 422
+
+
+def test_audio_frequency_comparison_matches_only_within_user_tolerance(tmp_path):
+    import io
+
+    import numpy as np
+    import soundfile as sf
+
+    sample_rate = 8000
+    time = np.arange(sample_rate * 2) / sample_rate
+    samples = 0.4 * np.sin(2 * np.pi * 100 * time)
+    buffer = io.BytesIO()
+    sf.write(buffer, samples, sample_rate, format="WAV")
+    client = TestClient(create_app(tmp_path))
+    response = client.post(
+        "/api/v1/audio/frequency-compare",
+        data={"rpm": "6000", "tolerance_hz": "2.0"},
+        files={"file": ("tone.wav", buffer.getvalue(), "audio/wav")},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "research_peak_comparison_only"
+    shaft = next(item for item in body["comparisons"] if item["signature_id"] == "shaft_rotation")
+    assert shaft["theoretical_frequency_hz"] == pytest.approx(100)
+    assert shaft["status"] == "peak_within_user_tolerance"
+    assert shaft["observed_peak_hz"] == pytest.approx(100, abs=1.1)
+    assert body["interpretation"]["fault_diagnosis"] is None
+    assert body["interpretation"]["confirmed_faults"] == []
+
+
+def test_audio_frequency_comparison_reports_no_match_outside_user_tolerance(tmp_path):
+    import io
+
+    import numpy as np
+    import soundfile as sf
+
+    sample_rate = 8000
+    time = np.arange(sample_rate * 2) / sample_rate
+    samples = 0.4 * np.sin(2 * np.pi * 100 * time)
+    buffer = io.BytesIO()
+    sf.write(buffer, samples, sample_rate, format="WAV")
+    response = TestClient(create_app(tmp_path)).post(
+        "/api/v1/audio/frequency-compare",
+        data={"rpm": "5400", "tolerance_hz": "0.2"},
+        files={"file": ("tone.wav", buffer.getvalue(), "audio/wav")},
+    )
+    assert response.status_code == 200
+    shaft = next(item for item in response.json()["comparisons"] if item["signature_id"] == "shaft_rotation")
+    assert shaft["status"] == "no_peak_within_user_tolerance"
+
+
+def test_audio_frequency_comparison_rejects_invalid_tolerance(tmp_path):
+    import io
+
+    import numpy as np
+    import soundfile as sf
+
+    buffer = io.BytesIO()
+    sf.write(buffer, np.zeros(16000), 8000, format="WAV")
+    response = TestClient(create_app(tmp_path)).post(
+        "/api/v1/audio/frequency-compare",
+        data={"rpm": "1800", "tolerance_hz": "0"},
+        files={"file": ("tone.wav", buffer.getvalue(), "audio/wav")},
+    )
+    assert response.status_code == 422
