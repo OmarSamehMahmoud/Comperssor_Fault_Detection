@@ -47,8 +47,8 @@ Phase 1 progress: the initial Dataset Manager is implemented and covered by unit
 
 - [x] Define the full local-first product blueprint and module boundaries.
 - [x] Audit previously discussed upstream repositories and document safe reuse decisions.
-- [ ] Offline analysis API: upload, validate, analyze, and persist recording metadata/results.
-- [ ] Asset registry and SQLite persistence.
+- [x] First offline analysis API: upload, validate, extract acoustic features, and persist metadata/results in SQLite.
+- [ ] Full asset registry and event workflow (initial SQLite analysis history is in place).
 - [ ] Web dashboard: fleet overview, asset detail, analysis history, event inbox.
 - [ ] Live microphone capture and streaming analysis.
 - [ ] Model registry, experiment tracking, approval, and rollback.
