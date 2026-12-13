@@ -8,7 +8,6 @@ from typing import Any
 
 import numpy as np
 import soundfile as sf
-
 from dcase_air_compressor import (
     LICENSE,
     TEST_MD5,
@@ -33,6 +32,7 @@ from compressor_ai.dcase_autoencoder import (
     train_autoencoder,
     windows_from_recordings,
 )
+
 
 def score_recording(path: Path, model: Any) -> float:
     samples, sample_rate = sf.read(path, dtype="float32", always_2d=True)
