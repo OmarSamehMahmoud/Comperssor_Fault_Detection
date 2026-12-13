@@ -10,6 +10,7 @@ import numpy as np
 
 from compressor_ai.anomaly import RobustBaselineDetector
 from compressor_ai.audio import frame_audio, load_audio
+from compressor_ai.features import extract_features
 
 
 def evaluate_baseline(
