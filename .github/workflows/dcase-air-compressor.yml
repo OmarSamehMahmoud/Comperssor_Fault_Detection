@@ -26,10 +26,10 @@ jobs:
       - name: Install project
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e .
+          python -m pip install -e ".[research]"
       - name: Download, verify, train and evaluate
         run: python scripts/dcase_air_compressor.py --download
-      - name: Upload research artifacts
+      - name: Train and evaluate log-mel autoencoder\n        run: python scripts/dcase_logmel_autoencoder.py --download\n      - name: Upload research artifacts
         uses: actions/upload-artifact@v4
         with:
           name: dcase-air-compressor-research-results
