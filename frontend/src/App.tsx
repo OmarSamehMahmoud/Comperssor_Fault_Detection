@@ -9,6 +9,9 @@ type Asset = {
   model?: string | null;
   location?: string | null;
   operating_status: string;
+  microphone_type?: string | null;
+  microphone_position?: string | null;
+  microphone_distance_m?: number | null;
 };
 
 type AnalysisItem = {
@@ -194,6 +197,9 @@ function App() {
   const [assetName, setAssetName] = useState("");
   const [family, setFamily] = useState("reciprocating");
   const [location, setLocation] = useState("");
+  const [microphoneType, setMicrophoneType] = useState("");
+  const [microphonePosition, setMicrophonePosition] = useState("");
+  const [microphoneDistance, setMicrophoneDistance] = useState("");
   const [selectedAssetId, setSelectedAssetId] = useState("");
   const [assetHistory, setAssetHistory] = useState<AnalysisItem[]>([]);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -512,6 +518,9 @@ function App() {
           name: assetName,
           compressor_family: family,
           location: location || null,
+          microphone_type: microphoneType || null,
+          microphone_position: microphonePosition || null,
+          microphone_distance_m: microphoneDistance ? Number(microphoneDistance) : null,
         }),
       });
       if (!response.ok) {
@@ -520,6 +529,9 @@ function App() {
       }
       setAssetName("");
       setLocation("");
+      setMicrophoneType("");
+      setMicrophonePosition("");
+      setMicrophoneDistance("");
       setShowAssetForm(false);
       await refresh();
     } catch (cause) {
@@ -616,6 +628,9 @@ function App() {
                   <option value="other">Other / configurable</option>
                 </select></label>
                 <label>Location<input value={location} onChange={(event) => setLocation(event.target.value)} placeholder="Factory / production line" /></label>
+                <label>Microphone type<input value={microphoneType} onChange={(event) => setMicrophoneType(event.target.value)} placeholder="e.g. USB measurement microphone" /></label>
+                <label>Microphone position<input value={microphonePosition} onChange={(event) => setMicrophonePosition(event.target.value)} placeholder="e.g. compressor_body_drive_end" /></label>
+                <label>Microphone distance (m)<input type="number" min="0.01" max="100" step="0.01" value={microphoneDistance} onChange={(event) => setMicrophoneDistance(event.target.value)} placeholder="e.g. 0.30" /></label>
                 <div className="form-actions"><button type="button" className="secondary-button" onClick={() => setShowAssetForm(false)}>Cancel</button><button className="primary-button" type="submit">Save asset</button></div>
               </form>
             )}
