@@ -44,7 +44,8 @@
           "liquid_ring",
           "roots_lobe",
           "dynamic_other",
-          "positive_displacement_other"
+          "positive_displacement_other",
+          "unclassified_compressor"
         ]
       },
       "compressor_type": {
