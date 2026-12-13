@@ -67,6 +67,21 @@ Before any source is imported into a training run:
 6. Establish physical-machine and recording-session identifiers. If those identifiers are unavailable, document the limitation and do not claim a leakage-proof test split.
 7. Keep each physical machine entirely within one train, validation, or test split. Report class balance and group counts after splitting.
 
+## First supervised raw-audio baseline
+
+The repository now contains `compressor-dataset iitk-audio-benchmark`. It reads the official 1,800 WAV recordings (not the 320-row Parquet test split), validates mono 16 kHz / 50,000-frame files, extracts 64-band Log-Mel summaries (mean, standard deviation, 10th and 90th percentiles), and trains an RBF-SVM for the eight source-folder states. It reports a stratified recording-level holdout, 5-fold macro-F1 on the training partition, balanced accuracy, per-class precision/recall/F1, and a confusion matrix. The split is exploratory only: there is one physical compressor and no session IDs, so it cannot establish performance on unseen machines or independent sessions. The generated model and report are CI artifacts, not committed raw data.
+
+Run after reviewing the archive license:
+
+```bash
+pip install -e ".[research-audio]"
+compressor-dataset iitk-audio-benchmark \\
+  --dataset-root ./AirCompressorDataset \\
+  --output-dir ./artifacts/iitk_audio \\
+  --license "IITK Air Compressor Dataset license.txt (BSD-2-Clause-style)" \\
+  --license-reviewed
+```
+
 ## Current decision
 
 The IITK archive is the preferred first named-fault compressor benchmark, subject to checking its archive license and provenance. The Zenodo 2024 air-compressor record is useful for acoustic anomaly/noise detection, but its anomaly IDs are not named internal faults and its exact license must be verified. DCASE 2024 AirCompressor subsets are non-commercial research candidates only. MIMII is auxiliary only. No dataset has been ingested or redistributed by this repository yet.
