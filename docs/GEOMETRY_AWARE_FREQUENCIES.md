@@ -5,7 +5,7 @@ The `POST /api/v1/frequency-signatures/calculate` endpoint calculates theoretica
 Supported calculations:
 - Shaft rotation: RPM / 60.
 - Rolling-element bearing FTF, BPFO, BPFI and BSF from rolling-element count, rolling-element diameter, pitch diameter, contact angle and associated shaft RPM.
-- Blade/vane/lobe/piston passing from a verified rotating-element count and shaft RPM.
+- Blade/vane/lobe/impeller passing from a verified rotating-element count and shaft RPM.
 - Gear mesh from verified tooth count and the gear shaft RPM.
 
 Example request:
