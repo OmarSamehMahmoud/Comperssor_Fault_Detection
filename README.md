@@ -146,3 +146,17 @@ python -m pip install -e ".[dev]"
 compressor-ai train-baseline --manifest .\\data\\healthy-manifest.json --output .\\var\\models\\reciprocating-steady.json --family reciprocating --condition steady
 compressor-ai score --audio .\\data\\inspection.wav --model .\\var\\models\\reciprocating-steady.json
 ```
+
+
+## Model evaluation and registry
+
+Evaluate only on recordings from machines excluded from baseline training. The holdout manifest must contain both `healthy` and `abnormal` labels, matching compressor family and operating condition. The evaluation threshold is fixed by the model artifact; the holdout is not used for threshold tuning.
+
+```powershell
+compressor-ai evaluate --manifest .\\data\\holdout-manifest.json --model .\\var\\models\\baseline.json --output .\\var\\reports\\baseline-evaluation.json
+compressor-ai register --model .\\var\\models\\baseline.json
+compressor-ai list-models
+compressor-ai attach-evaluation --model-id <MODEL_ID> --report .\\var\\reports\\baseline-evaluation.json
+```
+
+The SQLite registry defaults to `./var/compressor_ai/model_registry.sqlite3`. Evaluation gates default to 90% sensitivity and specificity. Passing both gates changes the registry status to `eligible_for_review`, never to approved or production. Evaluation is binary deviation screening only and is not named fault diagnosis or proof of field validity.
