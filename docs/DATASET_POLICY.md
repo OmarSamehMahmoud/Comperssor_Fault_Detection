@@ -52,3 +52,19 @@ The Python API is available from `compressor_ai.datasets`:
 The splitter requires at least three distinct machine IDs and defaults to 70/15/15. It is deterministic for a fixed input order and seed, but it is a simple group-aware baseline rather than a stratified optimizer. Inspect class balance after splitting, especially for small datasets. Never use adjacent windows from a recording as independent split groups.
 
 The inspection command does not infer compressor type, health, or fault labels. Populate labels only from documented evidence. A placeholder license in the template must be replaced with the exact verified license and attribution before redistribution.
+
+
+## IIT Kanpur air-compressor import
+
+The repository includes a guarded importer for the public IIT Kanpur single-stage reciprocating air-compressor archive. The importer expects the eight source folders: `Healthy`, `LIV`, `LOV`, `NRV`, `Piston`, `Flywheel`, `Riderbelt`, and `Bearing`. It validates the published mono / 16 kHz / 3.125-second recording format, computes SHA-256 for every recording, and creates a manifest with the source's seeded-state labels.
+
+Before importing, obtain the archive from the official source, read its included `license.txt`, and verify that your intended use is permitted. The importer intentionally requires an explicit license identifier and operator confirmation; it does not guess the license or grant usage rights.
+
+After reviewing the archive license, run:
+
+```powershell
+compressor-dataset import-iitk .\AirCompressorDataset --output .\datasets\iitk\manifest.json --license "EXACT_LICENSE_IDENTIFIER" --license-reviewed
+compressor-dataset validate .\datasets\iitk\manifest.json --dataset-root .\AirCompressorDataset --verify-files
+```
+
+The source describes one physical compressor. All imported records therefore share one machine identifier. This dataset cannot provide a machine-disjoint train/validation/test split by itself, and a random recording split must not be presented as evidence of generalization to unseen machines. The public description also does not provide per-record session IDs or microphone placement, so those fields remain explicitly unknown. The seven folder labels are seeded operating states from the source, not independent maintenance/teardown reports for each file.
