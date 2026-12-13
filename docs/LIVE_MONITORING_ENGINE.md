@@ -107,3 +107,13 @@ metadata yields `context_mismatch`. A comparable result is
 An outside-envelope result indicates a difference from curated healthy
 recordings. It does not identify a fault or establish a validated alarm. These
 percentiles are descriptive envelopes, not validated probabilistic bounds.
+
+
+### Training-manifest context fields
+
+For a usable context-matched signature, include these fields on every healthy
+recording entry: `microphone_type`, `microphone_position`,
+`microphone_distance_m`, numeric `rpm`, and numeric `load` (or
+`load_percent`). The recorded WAV sample rate is captured automatically.
+If any required field is missing or inconsistent, the resulting artifact remains
+valid for baseline screening but signature matching will explicitly be unavailable.

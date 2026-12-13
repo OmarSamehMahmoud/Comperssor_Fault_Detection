@@ -41,6 +41,7 @@ def train_healthy_baseline(manifest_path: str | Path, output_path: str | Path, *
     sessions, machines, blocks, provenance = set(), set(), [], []
     expected_names = None
     sample_rates, microphone_types, microphone_positions = set(), set(), set()
+    microphone_type_count = microphone_position_count = 0
     microphone_distances, rpms, loads = [], [], []
     for item in records:
         if not isinstance(item, dict):
@@ -61,16 +62,24 @@ def train_healthy_baseline(manifest_path: str | Path, output_path: str | Path, *
         sample_rates.add(int(recording.sample_rate))
         mic_type = item.get("microphone_type") or item.get("microphone")
         mic_position = item.get("microphone_position")
-        if mic_type: microphone_types.add(str(mic_type).strip().casefold())
-        if mic_position: microphone_positions.add(str(mic_position).strip().casefold())
+        if mic_type:
+            microphone_type_count += 1
+            microphone_types.add(str(mic_type).strip().casefold())
+        if mic_position:
+            microphone_position_count += 1
+            microphone_positions.add(str(mic_position).strip().casefold())
         if item.get("microphone_distance_m") is not None:
             microphone_distances.append(float(item["microphone_distance_m"]))
         rpm_value = item.get("rpm", item.get("observed_speed_rpm"))
         if rpm_value is not None: rpms.append(float(rpm_value))
         load_value = item.get("load_percent", item.get("load"))
         if load_value is not None:
-            if isinstance(load_value, str): load_value = load_value.strip().removesuffix("%")
-            loads.append(float(load_value))
+            if isinstance(load_value, str):
+                load_value = load_value.strip().removesuffix("%")
+            try:
+                loads.append(float(load_value))
+            except (TypeError, ValueError):
+                pass
         frame_length = min(recording.sample_rate, recording.samples.size)
         frames = frame_audio(recording.samples, frame_length, max(1, frame_length // 2))
         matrix, names = extract_features(frames, recording.sample_rate)
@@ -100,8 +109,8 @@ def train_healthy_baseline(manifest_path: str | Path, output_path: str | Path, *
         "feature_q95": np.quantile(features,0.95,axis=0).tolist(),
         "reference_context": {
             "sample_rate_hz": next(iter(sample_rates)),
-            "microphone_type": next(iter(microphone_types)) if len(microphone_types)==1 else None,
-            "microphone_position": next(iter(microphone_positions)) if len(microphone_positions)==1 else None,
+            "microphone_type": next(iter(microphone_types)) if len(microphone_types)==1 and microphone_type_count==len(records) else None,
+            "microphone_position": next(iter(microphone_positions)) if len(microphone_positions)==1 and microphone_position_count==len(records) else None,
             "microphone_distance_m": distance_median,
             "rpm_min": min(rpms) if len(rpms)==len(records) else None,
             "rpm_max": max(rpms) if len(rpms)==len(records) else None,
