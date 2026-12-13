@@ -694,6 +694,25 @@ function App() {
             </div>
             <p>{latestTemporalSummary.interpretation}</p>
           </div>}
+          {liveChunks.at(-1)?.decision.spectral_analysis && (() => {
+            const spectral = liveChunks.at(-1)!.decision.spectral_analysis!;
+            return <div className="live-spectral-panel">
+              <div className="live-chunk-heading"><strong>Live spectral profile</strong><span>{spectral.status.replaceAll("_", " ")}</span></div>
+              <div className="spectral-metrics">
+                <span>Centroid <strong>{spectral.spectral_centroid_hz.toFixed(0)} Hz</strong></span>
+                <span>85% rolloff <strong>{spectral.rolloff_85_hz.toFixed(0)} Hz</strong></span>
+                <span>Flatness <strong>{spectral.spectral_flatness.toFixed(3)}</strong></span>
+                <span>Resolution <strong>{spectral.frequency_resolution_hz.toFixed(1)} Hz</strong></span>
+              </div>
+              <div className="spectral-bands">
+                {spectral.band_energy_ratio.map((band) => <div className="spectral-band" key={band.band}>
+                  <div><span>{band.band}</span><strong>{(band.energy_ratio * 100).toFixed(1)}%</strong></div>
+                  <div className="spectral-track"><i style={{ width: `${Math.max(0, Math.min(100, band.energy_ratio * 100))}%` }} /></div>
+                </div>)}
+              </div>
+              <p>{spectral.interpretation}</p>
+            </div>;
+          })()}
           <div className="live-chunk-list">
             <div className="live-chunk-heading"><strong>Recent live windows</strong><span>{liveChunks.length} shown</span></div>
             {liveChunks.length === 0 ? <div className="history-empty">Start microphone monitoring to see rolling acoustic screening results.</div> :
