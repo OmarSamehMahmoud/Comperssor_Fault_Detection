@@ -33,7 +33,7 @@ TRAIN_MD5 = "70990359b788d61af1267da176ae0832"
 TEST_MD5 = "5a4a326e864592be0e7125676dec46f8"
 GROUND_TRUTH_URL = (
     "https://raw.githubusercontent.com/nttcslab/dcase2024_task2_evaluator/"
-    "main/ground_truth_data/ground_truth_AirCompressor_section_00_test.csv"
+    "main/ground_truth_domain/ground_truth_AirCompressor_section_00_test.csv"
 )
 LICENSE = "CC BY-NC-SA 4.0"
 SCHEMA = "compressor-ai-dcase-air-compressor/v1"
@@ -52,10 +52,12 @@ def download_verified(url: str, destination: Path, expected_md5: str) -> None:
     if destination.is_file() and file_digest(destination) == expected_md5:
         return
     request = urllib.request.Request(url, headers={"User-Agent": "compressor-ai/0.1"})
-    with urllib.request.urlopen(request, timeout=90) as response:
-        with destination.open("wb") as output:
-            while chunk := response.read(1024 * 1024):
-                output.write(chunk)
+    with (
+        urllib.request.urlopen(request, timeout=90) as response,
+        destination.open("wb") as output,
+    ):
+        while chunk := response.read(1024 * 1024):
+            output.write(chunk)
     actual = file_digest(destination)
     if actual != expected_md5:
         destination.unlink(missing_ok=True)
