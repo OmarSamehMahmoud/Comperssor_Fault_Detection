@@ -155,3 +155,10 @@ footer span{color:#2cae9e;padding:0 5px}
 .evidence-card .analysis-disclaimer{margin-top:12px}
 .screening-panel{margin-top:16px}
 @media(max-width:900px){.review-meta{gap:12px}.evidence-metrics{grid-template-columns:1fr 1fr}}
+
+
+.baseline-screening{margin-top:18px;padding-top:18px;border-top:1px solid #24364c}
+.baseline-screening .panel-heading{margin-bottom:12px}
+.baseline-screening .analysis-form{gap:12px}
+.generated-event-note{font-size:10px;color:#69d6c3;margin-top:10px;line-height:1.5}
+@media(max-width:760px){.event-row{gap:8px}.review-detail-heading{flex-direction:column}.filter-select{max-width:130px}}
