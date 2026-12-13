@@ -138,6 +138,20 @@ def _database(data_dir: Path) -> sqlite3.Connection:
     for column, sql_type in asset_columns.items():
         if column not in existing_columns:
             connection.execute("ALTER TABLE assets ADD COLUMN " + column + " " + sql_type)
+    connection.execute("""CREATE TABLE IF NOT EXISTS live_sessions (
+        id TEXT PRIMARY KEY, asset_id TEXT NOT NULL, model_id TEXT NOT NULL,
+        compressor_family TEXT NOT NULL, operating_condition TEXT NOT NULL,
+        sample_rate INTEGER NOT NULL, status TEXT NOT NULL,
+        started_at TEXT NOT NULL, stopped_at TEXT, chunk_count INTEGER NOT NULL DEFAULT 0,
+        FOREIGN KEY(asset_id) REFERENCES assets(id)
+    )""")
+    connection.execute("""CREATE TABLE IF NOT EXISTS live_samples (
+        id TEXT PRIMARY KEY, session_id TEXT NOT NULL, sequence INTEGER NOT NULL,
+        created_at TEXT NOT NULL, duration_seconds REAL NOT NULL,
+        quality_json TEXT NOT NULL, decision_json TEXT NOT NULL,
+        UNIQUE(session_id, sequence),
+        FOREIGN KEY(session_id) REFERENCES live_sessions(id)
+    )""")
     connection.commit()
     return connection
 
@@ -330,6 +344,163 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
                 ),
             },
         }
+
+    @app.post("/api/v1/live-sessions", status_code=201)
+    def start_live_session(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        required = {"asset_id", "model_id", "operating_condition", "sample_rate"}
+        if set(payload) != required:
+            raise HTTPException(status_code=422, detail="Provide asset_id, model_id, operating_condition, and sample_rate only")
+        sample_rate = payload["sample_rate"]
+        if not isinstance(sample_rate, int) or not 8000 <= sample_rate <= 96000:
+            raise HTTPException(status_code=422, detail="sample_rate must be an integer from 8000 to 96000")
+        condition = str(payload["operating_condition"]).strip().lower()
+        if not condition:
+            raise HTTPException(status_code=422, detail="operating_condition cannot be empty")
+        with closing(_database(root)) as connection:
+            asset = connection.execute("SELECT * FROM assets WHERE id = ?", (payload["asset_id"],)).fetchone()
+            if asset is None:
+                raise HTTPException(status_code=404, detail="Asset not found")
+            active = connection.execute(
+                "SELECT id FROM live_sessions WHERE asset_id = ? AND status = 'running'",
+                (payload["asset_id"],),
+            ).fetchone()
+            if active:
+                raise HTTPException(status_code=409, detail="This asset already has an active live session")
+        try:
+            model = get_model(root / "model_registry.sqlite3", str(payload["model_id"]))
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Registered model not found") from exc
+        if model["compressor_family"] != asset["compressor_family"]:
+            raise HTTPException(status_code=422, detail="Model family does not match the asset")
+        if model["operating_condition"] != condition:
+            raise HTTPException(status_code=422, detail="Model operating condition mismatch")
+        if model["status"] not in {"research_unvalidated", "eligible_for_review"}:
+            raise HTTPException(status_code=409, detail="Model is not eligible for research screening")
+        if not Path(model["artifact_path"]).is_file():
+            raise HTTPException(status_code=409, detail="Registered model artifact is unavailable")
+        session = {
+            "id": str(uuid.uuid4()), "asset_id": asset["id"], "model_id": model["id"],
+            "compressor_family": asset["compressor_family"], "operating_condition": condition,
+            "sample_rate": sample_rate, "status": "running",
+            "started_at": datetime.now(UTC).isoformat(), "stopped_at": None, "chunk_count": 0,
+        }
+        with closing(_database(root)) as connection:
+            connection.execute(
+                """INSERT INTO live_sessions (id, asset_id, model_id, compressor_family,
+                   operating_condition, sample_rate, status, started_at, stopped_at, chunk_count)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, 0)""",
+                (session["id"], session["asset_id"], session["model_id"],
+                 session["compressor_family"], session["operating_condition"],
+                 sample_rate, "running", session["started_at"]),
+            )
+            connection.commit()
+        return session
+
+    @app.post("/api/v1/live-sessions/{session_id}/chunks")
+    async def ingest_live_chunk(session_id: str, file: UploadFile = File(...)) -> dict[str, Any]:
+        suffix = Path(file.filename or "").suffix.lower()
+        if suffix not in {".wav"}:
+            raise HTTPException(status_code=415, detail="Live chunks must be WAV/PCM recordings")
+        payload = await file.read(5 * 1024 * 1024 + 1)
+        if len(payload) > 5 * 1024 * 1024:
+            raise HTTPException(status_code=413, detail="Live chunk exceeds 5 MiB")
+        if not payload:
+            raise HTTPException(status_code=400, detail="Live chunk is empty")
+        with closing(_database(root)) as connection:
+            session = connection.execute("SELECT * FROM live_sessions WHERE id = ?", (session_id,)).fetchone()
+        if session is None:
+            raise HTTPException(status_code=404, detail="Live session not found")
+        if session["status"] != "running":
+            raise HTTPException(status_code=409, detail="Live session is not running")
+        try:
+            samples, sample_rate = sf.read(io.BytesIO(payload), dtype="float64", always_2d=False)
+            mono = validate_audio(samples, int(sample_rate))
+            quality = assess_audio_quality(mono, int(sample_rate))
+        except (RuntimeError, ValueError, OSError) as exc:
+            raise HTTPException(status_code=400, detail=f"Invalid live audio chunk: {exc}") from exc
+        duration = mono.size / int(sample_rate)
+        if int(sample_rate) != session["sample_rate"]:
+            raise HTTPException(status_code=422, detail="Chunk sample rate must match the live session")
+        if not 1.0 <= duration <= 10.0:
+            raise HTTPException(status_code=422, detail="Each live chunk must be between 1 and 10 seconds")
+        if quality.status == "reject":
+            raise HTTPException(status_code=422, detail={
+                "status": "insufficient_audio_quality",
+                "quality": quality.to_dict(),
+                "message": "Chunk rejected by the audio-quality gate; no model score was produced.",
+            })
+        try:
+            model = get_model(root / "model_registry.sqlite3", session["model_id"])
+            temporary_path = audio_dir / (".live-" + str(uuid.uuid4()) + ".wav")
+            sf.write(temporary_path, mono, int(sample_rate), format="WAV")
+            try:
+                result = score_audio(temporary_path, Path(model["artifact_path"]))
+            finally:
+                temporary_path.unlink(missing_ok=True)
+        except (ValueError, OSError, KeyError) as exc:
+            raise HTTPException(status_code=422, detail=f"Unable to score live chunk: {exc}") from exc
+        now = datetime.now(UTC).isoformat()
+        chunk_id = str(uuid.uuid4())
+        decision = {
+            **result, "status": "research_screening_only", "fault_diagnosis": None,
+            "message": "Live acoustic deviation screening only; not a validated fault diagnosis or production alarm.",
+        }
+        with closing(_database(root)) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            current = connection.execute("SELECT status, chunk_count FROM live_sessions WHERE id = ?", (session_id,)).fetchone()
+            if current is None or current["status"] != "running":
+                connection.rollback()
+                raise HTTPException(status_code=409, detail="Live session stopped before chunk was stored")
+            sequence = int(current["chunk_count"]) + 1
+            connection.execute(
+                """INSERT INTO live_samples (id, session_id, sequence, created_at,
+                   duration_seconds, quality_json, decision_json) VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                (chunk_id, session_id, sequence, now, duration,
+                 json.dumps(quality.to_dict()), json.dumps(decision)),
+            )
+            connection.execute(
+                "UPDATE live_sessions SET chunk_count = ? WHERE id = ?", (sequence, session_id)
+            )
+            connection.commit()
+        return {
+            "chunk_id": chunk_id, "session_id": session_id, "sequence": sequence,
+            "created_at": now, "duration_seconds": duration,
+            "quality": quality.to_dict(), "decision": decision,
+        }
+
+    @app.post("/api/v1/live-sessions/{session_id}/stop")
+    def stop_live_session(session_id: str) -> dict[str, Any]:
+        now = datetime.now(UTC).isoformat()
+        with closing(_database(root)) as connection:
+            cursor = connection.execute(
+                "UPDATE live_sessions SET status = 'stopped', stopped_at = ? WHERE id = ? AND status = 'running'",
+                (now, session_id),
+            )
+            row = connection.execute("SELECT * FROM live_sessions WHERE id = ?", (session_id,)).fetchone()
+            connection.commit()
+        if row is None:
+            raise HTTPException(status_code=404, detail="Live session not found")
+        if cursor.rowcount == 0 and row["status"] != "stopped":
+            raise HTTPException(status_code=409, detail="Live session could not be stopped")
+        return dict(row)
+
+    @app.get("/api/v1/live-sessions/{session_id}")
+    def get_live_session(session_id: str) -> dict[str, Any]:
+        with closing(_database(root)) as connection:
+            row = connection.execute("SELECT * FROM live_sessions WHERE id = ?", (session_id,)).fetchone()
+            if row is None:
+                raise HTTPException(status_code=404, detail="Live session not found")
+            chunks = connection.execute(
+                """SELECT id, sequence, created_at, duration_seconds, quality_json, decision_json
+                   FROM live_samples WHERE session_id = ? ORDER BY sequence""", (session_id,)
+            ).fetchall()
+        result = dict(row)
+        result["chunks"] = [
+            {**dict(item), "quality": json.loads(item["quality_json"]),
+             "decision": json.loads(item["decision_json"])}
+            for item in chunks
+        ]
+        return result
 
     @app.get("/api/v1/models")
     def list_registered_models() -> dict[str, Any]:
