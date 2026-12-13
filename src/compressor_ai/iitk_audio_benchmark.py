@@ -17,7 +17,7 @@ from sklearn.metrics import (
     confusion_matrix,
     f1_score,
 )
-from sklearn.model_selection import cross_val_score, train_test_split
+from sklearn.model_selection import StratifiedGroupKFold, cross_val_score
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.svm import SVC
@@ -153,21 +153,51 @@ def run_iitk_audio_benchmark(
 
     x = np.vstack(features)
     y = np.asarray(labels)
+    groups = np.asarray([record["sha256"] for record in file_records])
     classes = sorted(set(labels))
-    x_train, x_test, y_train, y_test, train_idx, test_idx = train_test_split(
-        x,
-        y,
-        np.arange(y.size),
-        test_size=test_size,
-        random_state=seed,
-        stratify=y,
+    group_labels: dict[str, set[str]] = {}
+    for group, label in zip(groups, y, strict=True):
+        group_labels.setdefault(str(group), set()).add(str(label))
+    conflicting_groups = {
+        group: sorted(group_group_labels)
+        for group, group_group_labels in group_labels.items()
+        if len(group_group_labels) > 1
+    }
+    if conflicting_groups:
+        raise ValueError(
+            "Identical WAV content appears under conflicting labels: "
+            f"{len(conflicting_groups)} hash groups"
+        )
+
+    # Group identical byte-for-byte recordings so they cannot cross the holdout.
+    # Five folds approximate the requested 20% test partition; for other values,
+    # choose the nearest feasible fold count and report the realized fraction.
+    split_folds = max(2, round(1.0 / test_size))
+    holdout_splitter = StratifiedGroupKFold(
+        n_splits=split_folds, shuffle=True, random_state=seed
     )
+    train_idx, test_idx = next(holdout_splitter.split(x, y, groups))
+    x_train, x_test = x[train_idx], x[test_idx]
+    y_train, y_test = y[train_idx], y[test_idx]
+    train_groups = groups[train_idx]
+    test_groups = groups[test_idx]
+    if set(train_groups) & set(test_groups):
+        raise RuntimeError("Exact duplicate audio content crossed the holdout split")
     model = make_pipeline(
         StandardScaler(),
         SVC(C=10.0, kernel="rbf", gamma="scale", class_weight="balanced"),
     )
+    cv_splitter = StratifiedGroupKFold(
+        n_splits=5, shuffle=True, random_state=seed
+    )
     cv_scores = cross_val_score(
-        model, x_train, y_train, cv=5, scoring="f1_macro", n_jobs=-1
+        model,
+        x_train,
+        y_train,
+        cv=cv_splitter,
+        groups=train_groups,
+        scoring="f1_macro",
+        n_jobs=-1,
     )
     model.fit(x_train, y_train)
     predictions = model.predict(x_test)
@@ -215,8 +245,13 @@ def run_iitk_audio_benchmark(
         "duration_seconds": SAMPLE_COUNT / SAMPLE_RATE,
         "feature_dimension": int(x.shape[1]),
         "split": {
-            "method": "stratified random recording-level holdout",
-            "test_size": test_size,
+            "method": "stratified group holdout by exact WAV SHA-256",
+            "requested_test_size": test_size,
+            "realized_test_size": float(test_idx.size / y.size),
+            "unique_content_groups": int(np.unique(groups).size),
+            "duplicate_recordings": int(y.size - np.unique(groups).size),
+            "train_unique_content_groups": int(np.unique(train_groups).size),
+            "test_unique_content_groups": int(np.unique(test_groups).size),
             "seed": seed,
             "train_recordings": int(y_train.size),
             "test_recordings": int(y_test.size),
