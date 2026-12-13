@@ -43,7 +43,6 @@ def test_log_mel_resamples_non_16khz_audio():
     assert np.all(np.isfinite(frames))
 
 
-
 def test_selective_mahalanobis_precision_and_scores_are_finite():
     residuals = np.random.default_rng(19).normal(size=(24, INPUT_DIM)).astype(
         np.float32
@@ -53,9 +52,9 @@ def test_selective_mahalanobis_precision_and_scores_are_finite():
     assert precision.shape == (N_MELS, N_MELS)
     assert np.all(np.isfinite(precision))
     assert np.allclose(precision, precision.T)
-    assert scores.shape == (24,)
-    assert np.all(np.isfinite(scores))
-    assert np.all(scores >= 0)
+    assert np.isscalar(score)
+    assert np.isfinite(score)
+    assert score >= 0
 
 
 def test_selective_mahalanobis_rejects_invalid_shapes():
