@@ -1,0 +1,51 @@
+{
+  "registry_version": 1,
+  "datasets": [
+    {
+      "dataset_id": "iitk_air_compressor_health_states",
+      "title": "IIT Kanpur Air Compressor Health State Dataset",
+      "source_url": "https://www.iitk.ac.in/idea/datasets/",
+      "equipment_family": "reciprocating_air_compressor",
+      "equipment_scope": "single-stage reciprocating compressor",
+      "labels": ["healthy", "leakage_inlet_valve", "leakage_outlet_valve", "non_return_valve", "piston_ring", "flywheel", "rider_belt", "bearing"],
+      "label_type": "named_seeded_fault_states",
+      "license": null,
+      "license_status": "review_required_archive_license_txt",
+      "redistribution_allowed": false,
+      "intended_use": "first_supervised_compressor_benchmark_candidate",
+      "notes": "Do not ingest until the exact archive license and provenance are reviewed. Official source identifies the machine and states; MathWorks documentation describes 1800 mono WAV files at 16 kHz and 3.125 seconds."
+    },
+    {
+      "dataset_id": "zenodo_industrial_air_compressor_anomaly_2024",
+      "title": "Sound Database of Industrial Machine for Audio Anomaly Detection",
+      "source_url": "https://zenodo.org/records/12685116",
+      "doi": "10.5281/zenodo.12685116",
+      "version": "v2",
+      "equipment_family": "air_compressor",
+      "equipment_scope": "air compressor in a natural industrial environment; exact compressor type requires verification",
+      "labels": ["normal", "anomaly_id_unmapped"],
+      "label_type": "normal_vs_anomaly_only_until_mapping_verified",
+      "license": "CC-BY-4.0",
+      "license_status": "stated_by_zenodo_record",
+      "redistribution_allowed": true,
+      "intended_use": "compressor_anomaly_detection_and_open_set_evaluation",
+      "notes": "Do not infer mechanical fault names from anomaly_id filenames. Confirm any additional source terms and cite the record."
+    },
+    {
+      "dataset_id": "hitachi_mimii_public_1",
+      "title": "MIMII Dataset",
+      "source_url": "https://zenodo.org/records/3384388",
+      "doi": "10.5281/zenodo.3384388",
+      "version": "public 1.0",
+      "equipment_family": "industrial_machines_non_compressor",
+      "equipment_scope": "valves, pumps, fans, and slide rails",
+      "labels": ["normal", "anomalous"],
+      "label_type": "generic_machine_anomaly",
+      "license": "CC-BY-SA-4.0",
+      "license_status": "stated_by_zenodo_record",
+      "redistribution_allowed": true,
+      "intended_use": "auxiliary_noise_robustness_and_general_anomaly_research",
+      "notes": "Not compressor-specific. Do not use this dataset as evidence of compressor fault diagnosis accuracy."
+    }
+  ]
+}
