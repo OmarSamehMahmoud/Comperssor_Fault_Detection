@@ -56,7 +56,7 @@ The inspection command does not infer compressor type, health, or fault labels. 
 
 ## IIT Kanpur air-compressor import
 
-The repository includes a guarded importer for the public IIT Kanpur single-stage reciprocating air-compressor archive. The importer expects the eight source folders: `Healthy`, `LIV`, `LOV`, `NRV`, `Piston`, `Flywheel`, `Riderbelt`, and `Bearing`. It validates the published mono / 16 kHz / 3.125-second recording format, computes SHA-256 for every recording, and creates a manifest with the source's seeded-state labels.
+The repository includes a guarded importer for the public IIT Kanpur single-stage reciprocating air-compressor archive. The importer expects the eight source folders: `Healthy`, `LIV`, `LOV`, `NRV`, `Piston`, `Flywheel`, `Riderbelt`, and `Bearing`. It validates either the original mono / 50 kHz / 5-second recording format or the MathWorks mono / 16 kHz / 3.125-second resampled format, computes SHA-256 for every recording, and creates a manifest with the source's seeded-state labels.
 
 Before importing, obtain the archive from the official source, read its included `license.txt`, and verify that your intended use is permitted. The importer intentionally requires an explicit license identifier and operator confirmation; it does not guess the license or grant usage rights.
 
@@ -68,3 +68,6 @@ compressor-dataset validate .\datasets\iitk\manifest.json --dataset-root .\AirCo
 ```
 
 The source describes one physical compressor. All imported records therefore share one machine identifier. This dataset cannot provide a machine-disjoint train/validation/test split by itself, and a random recording split must not be presented as evidence of generalization to unseen machines. The public description also does not provide per-record session IDs or microphone placement, so those fields remain explicitly unknown. The seven folder labels are seeded operating states from the source, not independent maintenance/teardown reports for each file.
+
+
+The official IIT Kanpur page links to the original archive and cites the Verma et al. (2016) paper. MathWorks documents a resampled 16 kHz / 3.125-second copy of the same 1,800-recording dataset. The importer accepts these two documented audio signatures but records the actual sample rate and frame count; it does not silently resample files. Confirm the exact archive version and its own `license.txt` before import.
