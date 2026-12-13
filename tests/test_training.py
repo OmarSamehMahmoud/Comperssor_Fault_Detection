@@ -1,9 +1,15 @@
 from __future__ import annotations
 import json
+
 import numpy as np
 import pytest
 import soundfile as sf
-from compressor_ai.training import load_baseline_artifact, score_audio, train_healthy_baseline
+
+from compressor_ai.training import (
+    load_baseline_artifact,
+    score_audio,
+    train_healthy_baseline,
+)
 
 def write_audio(path, frequency):
     rate = 8000
