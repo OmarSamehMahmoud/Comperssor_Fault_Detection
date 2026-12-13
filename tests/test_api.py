@@ -25,9 +25,13 @@ def test_health_endpoint(tmp_path):
 
 def test_upload_analyze_and_persist_recording(tmp_path):
     client = TestClient(create_app(tmp_path))
+    asset = client.post(
+        "/api/v1/assets",
+        json={"name": "Test compressor", "compressor_family": "reciprocating"},
+    ).json()
     response = client.post(
         "/api/v1/audio/analyze",
-        data={"compressor_family": "reciprocating", "asset_id": "compressor-001"},
+        data={"compressor_family": "reciprocating", "asset_id": asset["id"]},
         files={"file": ("recording.wav", wav_bytes(), "audio/wav")},
     )
 
@@ -44,8 +48,14 @@ def test_upload_analyze_and_persist_recording(tmp_path):
 
     details = client.get("/api/v1/analyses/" + body["analysis_id"])
     assert details.status_code == 200
-    assert details.json()["asset_id"] == "compressor-001"
+    assert details.json()["asset_id"] == asset["id"]
     assert (tmp_path / "recordings" / (body["analysis_id"] + ".wav")).is_file()
+    asset_history = client.get("/api/v1/assets/" + asset["id"] + "/analyses")
+    assert asset_history.status_code == 200
+    assert asset_history.json()["count"] == 1
+    recording = client.get("/api/v1/analyses/" + body["analysis_id"] + "/recording")
+    assert recording.status_code == 200
+    assert recording.content == wav_bytes()
 
 
 def test_rejects_unsupported_extension(tmp_path):
@@ -146,3 +156,23 @@ def test_event_rejects_unknown_asset_and_invalid_status(tmp_path):
 
     invalid_status = client.get("/api/v1/events?status=closed")
     assert invalid_status.status_code == 422
+
+
+def test_audio_upload_rejects_asset_family_mismatch(tmp_path):
+    client = TestClient(create_app(tmp_path))
+    asset = client.post(
+        "/api/v1/assets",
+        json={"name": "Screw compressor", "compressor_family": "rotary_screw"},
+    ).json()
+    response = client.post(
+        "/api/v1/audio/analyze",
+        data={"compressor_family": "scroll", "asset_id": asset["id"]},
+        files={"file": ("recording.wav", wav_bytes(), "audio/wav")},
+    )
+    assert response.status_code == 422
+
+
+def test_asset_analysis_history_not_found(tmp_path):
+    client = TestClient(create_app(tmp_path))
+    response = client.get("/api/v1/assets/missing/analyses")
+    assert response.status_code == 404
