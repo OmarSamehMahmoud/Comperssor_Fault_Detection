@@ -59,7 +59,7 @@ def main() -> None:
         rendered = json.dumps(report, indent=2, ensure_ascii=False)
         if args.output:
             args.output.parent.mkdir(parents=True, exist_ok=True)
-            args.output.write_text(rendered + "\\n", encoding="utf-8")
+            args.output.write_text(rendered + "\n", encoding="utf-8")
         else:
             print(rendered)
         return
@@ -114,7 +114,7 @@ def main() -> None:
             }:
                 errors.append(f"{record['sample_id']}: license must be verified before use")
         if errors:
-            raise SystemExit("\\n".join(errors))
+            raise SystemExit("\n".join(errors))
         print(
             json.dumps(
                 {
