@@ -8,7 +8,6 @@ from contextlib import closing
 from pathlib import Path
 from typing import Any
 
-from compressor_ai.training import load_baseline_artifact
 
 
 def _connect(database_path: str | Path) -> sqlite3.Connection:
@@ -37,6 +36,8 @@ def _connect(database_path: str | Path) -> sqlite3.Connection:
 
 def register_model(database_path: str | Path, artifact_path: str | Path) -> dict[str, Any]:
     """Register an artifact without approving or activating it."""
+    from compressor_ai.training import load_baseline_artifact
+
     artifact_file = Path(artifact_path).resolve()
     artifact = load_baseline_artifact(artifact_file)
     model_id = str(uuid.uuid4())
