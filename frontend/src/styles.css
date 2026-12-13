@@ -291,3 +291,15 @@ footer span{color:#2cae9e;padding:0 5px}
 .spectrogram-heatmap i{display:block;min-width:0;background:#37bfae;border-radius:1px}
 .spectrogram-time-axis{margin-top:6px}
 .live-spectrogram-panel>p{color:#8294aa;font-size:9px;line-height:1.5;margin-top:10px}
+
+
+.live-signature-panel{margin:16px 0;padding:14px;border:1px solid #314c62;border-radius:9px;background:#102334}
+.signature-feature-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin-top:12px}
+.signature-feature{display:grid;gap:5px;padding:10px;border:1px solid #294158;border-radius:7px;background:#0b1a29}
+.signature-feature>span{color:#b8c8d9;font-size:10px;text-transform:capitalize}
+.signature-feature>strong{font-size:15px;color:#eef5fc}
+.signature-feature>small{font-size:9px;color:#8294aa}
+.signature-feature>em{font-size:9px;font-style:normal}
+.signature-in-range{color:#6ed4b3}.signature-out-range{color:#f0b36b}
+.signature-context-gaps{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}
+.signature-context-gaps span{font-size:9px;color:#e2bd83;background:#342a1c;padding:5px 8px;border-radius:5px}

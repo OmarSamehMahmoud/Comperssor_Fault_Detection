@@ -124,6 +124,13 @@ type Spectrogram = {
   normalization: string;
   interpretation: string;
 };
+type SignatureComparison = {
+  status: string; comparable: boolean;
+  missing_reference_fields?: string[]; missing_live_fields?: string[]; mismatched_fields?: string[];
+  outside_features?: string[];
+  feature_comparisons?: { feature: string; current_median: number; reference_q05: number; reference_q95: number; within_reference_envelope: boolean }[];
+  interpretation: string;
+};
 type LiveChunk = {
   chunk_id: string;
   sequence: number;
@@ -139,6 +146,7 @@ type LiveChunk = {
     persistence_candidate?: boolean;
     spectral_analysis?: SpectralSummary;
     spectrogram?: Spectrogram;
+    signature_comparison?: SignatureComparison;
     frame_summary?: { flagged_frame_count?: number; flagged_frame_ratio?: number; longest_consecutive_flagged_frames?: number };
   };
 };
@@ -730,6 +738,24 @@ function App() {
                 </div>)}
               </div>
               <p>{spectral.interpretation}</p>
+            </div>;
+          })()}
+          {liveChunks.at(-1)?.decision.signature_comparison && (() => {
+            const signature = liveChunks.at(-1)!.decision.signature_comparison!;
+            return <div className="live-signature-panel">
+              <div className="live-chunk-heading"><strong>Healthy acoustic signature comparison</strong><span>{signature.status.replaceAll("_", " ")}</span></div>
+              <p>{signature.interpretation}</p>
+              {signature.comparable ? <div className="signature-feature-list">
+                {(signature.feature_comparisons || []).map((feature) => <div className="signature-feature" key={feature.feature}>
+                  <span>{feature.feature.replaceAll("_", " ")}</span><strong>{feature.current_median.toFixed(3)}</strong>
+                  <small>Healthy range: {feature.reference_q05.toFixed(3)} – {feature.reference_q95.toFixed(3)}</small>
+                  <em className={feature.within_reference_envelope ? "signature-in-range" : "signature-out-range"}>{feature.within_reference_envelope ? "Within reference" : "Outside reference"}</em>
+                </div>)}
+              </div> : <div className="signature-context-gaps">{[
+                ...(signature.missing_reference_fields || []).map((field) => `Reference missing: ${field}`),
+                ...(signature.missing_live_fields || []).map((field) => `Live context missing: ${field}`),
+                ...(signature.mismatched_fields || []).map((field) => `Context mismatch: ${field}`),
+              ].map((item) => <span key={item}>{item.replaceAll("_", " ")}</span>)}</div>}
             </div>;
           })()}
           {liveChunks.at(-1)?.decision.spectrogram && (() => {

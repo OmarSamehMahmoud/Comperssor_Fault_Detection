@@ -455,8 +455,18 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
             model = get_model(root / "model_registry.sqlite3", session["model_id"])
             temporary_path = audio_dir / (".live-" + str(uuid.uuid4()) + ".wav")
             sf.write(temporary_path, mono, int(sample_rate), format="WAV")
+            with closing(_database(root)) as connection:
+                asset_context_row = connection.execute(
+                    "SELECT * FROM assets WHERE id = ?", (session["asset_id"],)
+                ).fetchone()
+            signature_context = dict(asset_context_row) if asset_context_row else {}
+            signature_context.update({
+                "sample_rate_hz": int(sample_rate), "rpm": rpm, "load_percent": load_percent,
+            })
             try:
-                result = score_audio(temporary_path, Path(model["artifact_path"]))
+                result = score_audio(
+                    temporary_path, Path(model["artifact_path"]), context=signature_context
+                )
             finally:
                 temporary_path.unlink(missing_ok=True)
         except (ValueError, OSError, KeyError) as exc:

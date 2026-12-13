@@ -87,3 +87,23 @@ healthy recordings, with independent machines/sessions and matched RPM/load,
 microphone, and operating condition. Until that reference dataset and its
 evaluation protocol exist, the platform must not label a pattern as a named
 fault.
+
+
+## Healthy acoustic signature comparison
+
+Training stores a descriptive feature envelope (5th, 50th, and 95th
+percentiles) plus acquisition/operating context available in the curated
+manifest: sample rate, microphone type/position/distance, RPM range, and load
+range. Training rejects mixed sample rates and conflicting microphone types or
+positions. Missing metadata stays missing; it is never fabricated.
+
+Live scoring compares current feature medians with that envelope only when
+reference and live contexts are compatible. The gate checks sample rate,
+microphone identity/position/distance, RPM, and load. Missing context yields
+`insufficient_reference_context` or `insufficient_live_context`; incompatible
+metadata yields `context_mismatch`. A comparable result is
+`within_reference_envelope` or `outside_reference_envelope`.
+
+An outside-envelope result indicates a difference from curated healthy
+recordings. It does not identify a fault or establish a validated alarm. These
+percentiles are descriptive envelopes, not validated probabilistic bounds.
