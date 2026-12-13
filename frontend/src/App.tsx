@@ -37,6 +37,9 @@ type EventItem = {
   severity: string;
   status: string;
   created_at: string;
+  occurrence_count?: number;
+  last_seen_at?: string | null;
+  source_screening_id?: string | null;
 };
 
 type ScreeningItem = {
@@ -90,17 +93,16 @@ function App() {
   const refresh = useCallback(async () => {
     setError("");
     try {
-      const [healthResponse, assetsResponse, eventsResponse] = await Promise.all([
+      const [healthResponse, assetsResponse, eventsResponse, screeningsResponse] = await Promise.all([
         fetch("/api/v1/health"),
         fetch("/api/v1/assets"),
         fetch("/api/v1/events?limit=100"),
         fetch("/api/v1/screenings?limit=20"),
       ]);
-      const screeningsResponse = await fetch("/api/v1/screenings?limit=20");
       if (!healthResponse.ok || !assetsResponse.ok || !eventsResponse.ok || !screeningsResponse.ok) {
         throw new Error("The API returned an error. Check that the backend is running.");
       }
-      const [health, assetData, eventData] = await Promise.all([
+      const [health, assetData, eventData, screeningData] = await Promise.all([
         healthResponse.json(),
         assetsResponse.json(),
         eventsResponse.json(),
