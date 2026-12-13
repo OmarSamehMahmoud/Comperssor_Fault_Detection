@@ -261,9 +261,9 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
 
     @app.post("/api/v1/audio/frequency-compare")
     async def compare_audio_frequency_signatures(
-        file: UploadFile = File(...),
-        rpm: float = Form(...),
-        tolerance_hz: float = Form(...),
+        file: UploadFile = File(...),  # noqa: B008
+        rpm: float = Form(...),  # noqa: B008
+        tolerance_hz: float = Form(...),  # noqa: B008
         bearing_geometry: str | None = Form(default=None),
         passing_element_count: int | None = Form(default=None),
         gear_geometry: str | None = Form(default=None),
