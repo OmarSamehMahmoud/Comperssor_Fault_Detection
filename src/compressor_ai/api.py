@@ -346,7 +346,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
         }
 
     @app.post("/api/v1/live-sessions", status_code=201)
-    def start_live_session(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    def start_live_session(payload: dict[str, Any] = Body(...),  # noqa: B008\n    ) -> dict[str, Any]:
         required = {"asset_id", "model_id", "operating_condition", "sample_rate"}
         if set(payload) != required:
             raise HTTPException(status_code=422, detail="Provide asset_id, model_id, operating_condition, and sample_rate only")
@@ -397,7 +397,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
         return session
 
     @app.post("/api/v1/live-sessions/{session_id}/chunks")
-    async def ingest_live_chunk(session_id: str, file: UploadFile = File(...)) -> dict[str, Any]:
+    async def ingest_live_chunk(\n        session_id: str, file: UploadFile = File(...),  # noqa: B008\n    ) -> dict[str, Any]:
         suffix = Path(file.filename or "").suffix.lower()
         if suffix not in {".wav"}:
             raise HTTPException(status_code=415, detail="Live chunks must be WAV/PCM recordings")
