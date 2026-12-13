@@ -197,3 +197,8 @@ The platform exposes `GET /api/v1/signature-library` and the family-filtered for
 The library deliberately does **not** map a single feature to a fault label. Bearing, valve/process, rotor interaction, flow/leakage, looseness, and electrical/drive items are candidate hypotheses only. Geometry-specific frequencies require verified OEM/bearing data and measured speed. The current RPM harmonic profile is not tachometer-based order tracking. Unknown or context-mismatched sounds must remain unknown or inconclusive.
 
 Catalog entries are engineering hypotheses, not field-validated diagnostic rules. Do not use this library for protective trips, safety decisions, or maintenance release decisions.
+
+
+## Geometry-aware theoretical frequency calculator
+
+The API exposes `POST /api/v1/frequency-signatures/calculate` for shaft rotation, rolling-element bearing characteristic frequencies (FTF/BPFO/BPFI/BSF), rotating-element passing frequency, and gear-mesh frequency. Calculations require measured RPM and verified component geometry/counts; missing geometry is never guessed. Results are theoretical references only, not detected audio peaks or confirmed fault diagnoses. The API applies no universal peak-matching tolerance. See [Geometry-Aware Frequency Signatures](docs/GEOMETRY_AWARE_FREQUENCIES.md).
