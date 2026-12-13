@@ -5,7 +5,7 @@
       "dataset_id": "iitk_air_compressor_health_states",
       "title": "IIT Kanpur Air Compressor Health State Dataset",
       "source_url": "https://www.iitk.ac.in/idea/datasets/",
-      "equipment_family": "reciprocating_air_compressor",
+      "equipment_family": "reciprocating",
       "equipment_scope": "single-stage reciprocating compressor",
       "labels": [
         "healthy",
@@ -30,7 +30,7 @@
       "source_url": "https://zenodo.org/records/12685116",
       "doi": "10.5281/zenodo.12685116",
       "version": "v2",
-      "equipment_family": "air_compressor",
+      "equipment_family": "unclassified_compressor",
       "equipment_scope": "air compressor in a natural industrial environment; exact compressor type requires verification",
       "labels": [
         "normal",
