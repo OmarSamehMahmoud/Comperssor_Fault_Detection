@@ -133,3 +133,665 @@ function encodeWav(samples: Float32Array, sampleRate: number): Blob {
   const view = new DataView(buffer);
   const write = (offset: number, value: string) => {
     for (let index = 0; index < value.length; index += 1) view.setUint8(offset + index, value.charCodeAt(index));
+  };
+  write(0, "RIFF"); view.setUint32(4, 36 + samples.length * 2, true);
+  write(8, "WAVE"); write(12, "fmt "); view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true); view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+  write(36, "data"); view.setUint32(40, samples.length * 2, true);
+  for (let index = 0; index < samples.length; index += 1) {
+    const value = Math.max(-1, Math.min(1, samples[index]));
+    view.setInt16(44 + index * 2, value < 0 ? value * 32768 : value * 32767, true);
+  }
+  return new Blob([buffer], { type: "audio/wav" });
+}
+
+const statusLabel: Record<string, string> = {
+  open: "Open",
+  acknowledged: "Acknowledged",
+  investigating: "Investigating",
+  resolved: "Resolved",
+};
+
+function App() {
+  const [assets, setAssets] = useState<Asset[]>([]);
+  const [events, setEvents] = useState<EventItem[]>([]);
+  const [screenings, setScreenings] = useState<ScreeningItem[]>([]);
+  const [models, setModels] = useState<ModelItem[]>([]);
+  const [selectedModelId, setSelectedModelId] = useState("");
+  const [baselineFile, setBaselineFile] = useState<File | null>(null);
+  const [baselineResult, setBaselineResult] = useState<BaselineScoreResult | null>(null);
+  const [eventFilter, setEventFilter] = useState("all");
+  const [selectedEventId, setSelectedEventId] = useState("");
+  const [selectedScreening, setSelectedScreening] = useState<ScreeningDetail | null>(null);
+  const [apiOnline, setApiOnline] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [showAssetForm, setShowAssetForm] = useState(false);
+  const [assetName, setAssetName] = useState("");
+  const [family, setFamily] = useState("reciprocating");
+  const [location, setLocation] = useState("");
+  const [selectedAssetId, setSelectedAssetId] = useState("");
+  const [assetHistory, setAssetHistory] = useState<AnalysisItem[]>([]);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [analysisResult, setAnalysisResult] = useState<AnalysisResult | null>(null);
+  const [analysisBusy, setAnalysisBusy] = useState(false);
+  const [liveSession, setLiveSession] = useState<LiveSession | null>(null);
+  const [liveChunks, setLiveChunks] = useState<LiveChunk[]>([]);
+  const [liveBusy, setLiveBusy] = useState(false);
+  const [liveError, setLiveError] = useState("");
+  const [liveMicActive, setLiveMicActive] = useState(false);
+  const [liveCondition, setLiveCondition] = useState("steady");
+  const [liveRpm, setLiveRpm] = useState("");
+  const [liveLoad, setLiveLoad] = useState("");
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const processorRef = useRef<ScriptProcessorNode | null>(null);
+  const sourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
+  const silentGainRef = useRef<GainNode | null>(null);
+  const sampleBuffersRef = useRef<Float32Array[]>([]);
+  const sampleCountRef = useRef(0);
+  const uploadQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const liveSessionIdRef = useRef("");
+
+
+  const refresh = useCallback(async () => {
+    setError("");
+    try {
+      const [healthResponse, assetsResponse, eventsResponse, screeningsResponse, modelsResponse] = await Promise.all([
+        fetch("/api/v1/health"),
+        fetch("/api/v1/assets"),
+        fetch("/api/v1/events?limit=100"),
+        fetch("/api/v1/screenings?limit=20"),
+        fetch("/api/v1/models"),
+      ]);
+      if (!healthResponse.ok || !assetsResponse.ok || !eventsResponse.ok || !screeningsResponse.ok || !modelsResponse.ok) {
+        throw new Error("The API returned an error. Check that the backend is running.");
+      }
+      const [health, assetData, eventData, screeningData, modelData] = await Promise.all([
+        healthResponse.json(),
+        assetsResponse.json(),
+        eventsResponse.json(),
+        screeningsResponse.json(),
+        modelsResponse.json(),
+      ]);
+      setApiOnline(health.status === "ok");
+      setAssets(assetData.items);
+      setEvents(eventData.items);
+      setScreenings(screeningData.items);
+      setModels(modelData.items);
+      setSelectedEventId((current) => current || eventData.items[0]?.id || "");
+      setSelectedAssetId((current) => current || assetData.items[0]?.id || "");
+    } catch (cause) {
+      setApiOnline(false);
+      setError(cause instanceof Error ? cause.message : "Could not connect to the local API.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  useEffect(() => {
+    const selectedEvent = events.find((item) => item.id === selectedEventId);
+    if (!selectedEvent?.source_screening_id) {
+      setSelectedScreening(null);
+      return;
+    }
+    let cancelled = false;
+    fetch("/api/v1/screenings/" + selectedEvent.source_screening_id)
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Could not load screening evidence.");
+        return response.json();
+      })
+      .then((data: ScreeningDetail) => { if (!cancelled) setSelectedScreening(data); })
+      .catch(() => { if (!cancelled) setSelectedScreening(null); });
+    return () => { cancelled = true; };
+  }, [selectedEventId, events]);
+
+  useEffect(() => {
+    const selectedModel = models.find((model) => model.id === selectedModelId);
+    if (selectedModel) setLiveCondition(selectedModel.operating_condition);
+  }, [selectedModelId, models]);
+
+  useEffect(() => {
+    const selectedAsset = assets.find((asset) => asset.id === selectedAssetId);
+    const compatible = models.filter((model) =>
+      model.compressor_family === selectedAsset?.compressor_family &&
+      ["research_unvalidated", "eligible_for_review"].includes(model.status),
+    );
+    setSelectedModelId((current) => compatible.some((model) => model.id === current)
+      ? current
+      : compatible[0]?.id || "");
+  }, [selectedAssetId, assets, models]);
+
+  useEffect(() => {
+    if (!selectedAssetId) {
+      setAssetHistory([]);
+      return;
+    }
+    let cancelled = false;
+    fetch("/api/v1/assets/" + selectedAssetId + "/analyses")
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Could not load asset analysis history.");
+        return response.json();
+      })
+      .then((data) => { if (!cancelled) setAssetHistory(data.items); })
+      .catch((cause: unknown) => {
+        if (!cancelled) setError(cause instanceof Error ? cause.message : "History unavailable.");
+      });
+    return () => { cancelled = true; };
+  }, [selectedAssetId, assets]);
+
+  async function analyzeRecording(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedFile) { setError("Choose an audio recording first."); return; }
+    const selectedAsset = assets.find((item) => item.id === selectedAssetId);
+    if (!selectedAsset) { setError("Register or select a compressor asset first."); return; }
+    setAnalysisBusy(true);
+    setError("");
+    setAnalysisResult(null);
+    const form = new FormData();
+    form.append("file", selectedFile);
+    form.append("compressor_family", selectedAsset.compressor_family);
+    form.append("asset_id", selectedAsset.id);
+    try {
+      const response = await fetch("/api/v1/audio/analyze", { method: "POST", body: form });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || "Audio analysis failed.");
+      setAnalysisResult(data);
+      setSelectedFile(null);
+      const fileInput = document.getElementById("audio-file") as HTMLInputElement | null;
+      if (fileInput) fileInput.value = "";
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Audio analysis failed.");
+    } finally {
+      setAnalysisBusy(false);
+    }
+  }
+
+  async function scoreBaselineRecording(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const selectedAsset = assets.find((item) => item.id === selectedAssetId);
+    const selectedModel = models.find((item) => item.id === selectedModelId);
+    if (!selectedAsset || !selectedModel || !baselineFile) {
+      setError("Select a compatible asset, registered baseline model, and audio file.");
+      return;
+    }
+    setAnalysisBusy(true);
+    setError("");
+    setBaselineResult(null);
+    const form = new FormData();
+    form.append("file", baselineFile);
+    form.append("model_id", selectedModel.id);
+    form.append("compressor_family", selectedAsset.compressor_family);
+    form.append("operating_condition", selectedModel.operating_condition);
+    form.append("asset_id", selectedAsset.id);
+    try {
+      const response = await fetch("/api/v1/audio/score", { method: "POST", body: form });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || data.message || "Baseline screening failed.");
+      if (data.status === "insufficient_audio_quality") {
+        throw new Error(data.message || "Recording failed the audio-quality gate.");
+      }
+      setBaselineResult(data);
+      if (data.generated_event?.id) setSelectedEventId(data.generated_event.id);
+      setBaselineFile(null);
+      const input = document.getElementById("baseline-audio-file") as HTMLInputElement | null;
+      if (input) input.value = "";
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Baseline screening failed.");
+    } finally {
+      setAnalysisBusy(false);
+    }
+  }
+
+
+  async function uploadLiveChunk(sessionId: string, samples: Float32Array, sampleRate: number, rpm: string, load: string) {
+    const form = new FormData();
+    form.append("file", encodeWav(samples, sampleRate), `live-${Date.now()}.wav`);
+    if (rpm.trim()) form.append("rpm", rpm);
+    if (load.trim()) form.append("load_percent", load);
+    const response = await fetch(`/api/v1/live-sessions/${sessionId}/chunks`, { method: "POST", body: form });
+    const data = await response.json();
+    if (!response.ok) {
+      const detail = typeof data.detail === "string" ? data.detail : data.detail?.message || "Live audio chunk was rejected.";
+      throw new Error(detail);
+    }
+    setLiveChunks((current) => [...current.slice(-19), data as LiveChunk]);
+    setLiveSession((current) => current ? { ...current, chunk_count: data.sequence } : current);
+  }
+
+  function releaseMicrophone() {
+    processorRef.current?.disconnect();
+    sourceRef.current?.disconnect();
+    silentGainRef.current?.disconnect();
+    mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
+    void audioContextRef.current?.close();
+    processorRef.current = null;
+    sourceRef.current = null;
+    silentGainRef.current = null;
+    mediaStreamRef.current = null;
+    audioContextRef.current = null;
+    setLiveMicActive(false);
+  }
+
+  async function startLiveMonitoring() {
+    const asset = assets.find((item) => item.id === selectedAssetId);
+    const model = models.find((item) => item.id === selectedModelId);
+    if (!asset || !model) { setLiveError("Select an asset and a compatible registered baseline model first."); return; }
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setLiveError("This browser cannot access a microphone. Use localhost or HTTPS and allow microphone permission.");
+      return;
+    }
+    setLiveBusy(true); setLiveError(""); setLiveChunks([]);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+      });
+      mediaStreamRef.current = stream;
+      const context = new AudioContext();
+      audioContextRef.current = context;
+      await context.resume();
+      if (context.sampleRate < 8000 || context.sampleRate > 96000) {
+        throw new Error(`Microphone sample rate ${context.sampleRate} Hz is outside the supported 8–96 kHz range.`);
+      }
+      const response = await fetch("/api/v1/live-sessions", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          asset_id: asset.id, model_id: model.id,
+          operating_condition: liveCondition, sample_rate: context.sampleRate,
+        }),
+      });
+      const sessionData = await response.json();
+      if (!response.ok) throw new Error(sessionData.detail || "Could not start live session.");
+      const session = sessionData as LiveSession;
+      liveSessionIdRef.current = session.id;
+      setLiveSession(session);
+      sampleBuffersRef.current = []; sampleCountRef.current = 0;
+      const source = context.createMediaStreamSource(stream);
+      const processor = context.createScriptProcessor(4096, 1, 1);
+      sourceRef.current = source; processorRef.current = processor;
+      const silentGain = context.createGain();
+      silentGain.gain.value = 0;
+      silentGainRef.current = silentGain;
+      processor.onaudioprocess = (event) => {
+        const input = event.inputBuffer.getChannelData(0);
+        sampleBuffersRef.current.push(new Float32Array(input));
+        sampleCountRef.current += input.length;
+        const target = Math.round(context.sampleRate * 2);
+        if (sampleCountRef.current >= target) {
+          const merged = new Float32Array(sampleCountRef.current);
+          let offset = 0;
+          for (const part of sampleBuffersRef.current) { merged.set(part, offset); offset += part.length; }
+          sampleBuffersRef.current = []; sampleCountRef.current = 0;
+          const chunk = merged.slice(0, target);
+          uploadQueueRef.current = uploadQueueRef.current
+            .then(() => uploadLiveChunk(session.id, chunk, context.sampleRate, liveRpm, liveLoad))
+            .catch((cause: unknown) => setLiveError(cause instanceof Error ? cause.message : "Live chunk upload failed."));
+        }
+      };
+      source.connect(processor);
+      processor.connect(silentGain);
+      silentGain.connect(context.destination);
+      setLiveMicActive(true);
+    } catch (cause) {
+      releaseMicrophone();
+      setLiveError(cause instanceof Error ? cause.message : "Could not start microphone monitoring.");
+      setLiveSession(null);
+    } finally {
+      setLiveBusy(false);
+    }
+  }
+
+  async function stopLiveMonitoring() {
+    setLiveBusy(true); setLiveError("");
+    const sessionId = liveSessionIdRef.current;
+    releaseMicrophone();
+    try {
+      await uploadQueueRef.current;
+      if (sessionId) {
+        const response = await fetch(`/api/v1/live-sessions/${sessionId}/stop`, { method: "POST" });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || "Could not stop live session.");
+        setLiveSession(data as LiveSession);
+      }
+    } catch (cause) {
+      setLiveError(cause instanceof Error ? cause.message : "Could not stop live monitoring.");
+    } finally {
+      liveSessionIdRef.current = "";
+      setLiveBusy(false);
+    }
+  }
+
+  useEffect(() => () => {
+    processorRef.current?.disconnect();
+    sourceRef.current?.disconnect();
+    silentGainRef.current?.disconnect();
+    mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
+    void audioContextRef.current?.close();
+  }, []);
+
+  async function addAsset(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    try {
+      const response = await fetch("/api/v1/assets", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: assetName,
+          compressor_family: family,
+          location: location || null,
+        }),
+      });
+      if (!response.ok) {
+        const detail = await response.json();
+        throw new Error(detail.detail || "Could not create compressor asset.");
+      }
+      setAssetName("");
+      setLocation("");
+      setShowAssetForm(false);
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not create asset.");
+    }
+  }
+
+  async function changeEventStatus(item: EventItem, nextStatus: string) {
+    try {
+      const response = await fetch(`/api/v1/events/${item.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      if (!response.ok) throw new Error("Could not update event status.");
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not update event.");
+    }
+  }
+
+  const openEvents = events.filter((item) => item.status !== "resolved").length;
+  const criticalEvents = events.filter(
+    (item) => item.severity === "critical" && item.status !== "resolved",
+  ).length;
+  const activeAssets = assets.filter((item) => item.operating_status === "active").length;
+  const latestTemporalSummary = liveChunks.at(-1)?.temporal_summary;
+
+  return (
+    <div className="app-shell">
+      <aside className="sidebar">
+        <div className="brand">
+          <div className="brand-mark">CI</div>
+          <div><strong>COMPRESSOR</strong><span>ACOUSTIC INTELLIGENCE</span></div>
+        </div>
+        <div className="workspace-label">WORKSPACE</div>
+        <nav>
+          <a className="nav-item selected" href="#overview"><span>◫</span> Fleet overview</a>
+          <a className="nav-item" href="#assets"><span>▦</span> Compressor assets</a>
+          <a className="nav-item" href="#events"><span>◉</span> Event inbox</a>
+          <a className="nav-item" href="#live-monitor"><span>◉</span> Live monitoring</a>
+          <a className="nav-item" href="#analysis"><span>⌁</span> Acoustic analysis</a>
+          <a className="nav-item muted" href="#models"><span>✳</span> AI workbench</a>
+        </nav>
+        <div className="sidebar-bottom">
+          <div className="local-card"><span className="local-dot" /> LOCAL MODE <small>Data stays on this machine</small></div>
+          <div className="version">PLATFORM PREVIEW · 0.1.0</div>
+        </div>
+      </aside>
+
+      <main className="main-content">
+        <header className="topbar">
+          <div><span className="eyebrow">MONITORING / OVERVIEW</span><h1>Fleet overview</h1></div>
+          <div className="topbar-right">
+            <span className={`connection ${apiOnline ? "online" : "offline"}`}>
+              <i /> {apiOnline ? "Backend connected" : "Backend offline"}
+            </span>
+            <button className="icon-button" onClick={() => void refresh()} aria-label="Refresh data">↻</button>
+          </div>
+        </header>
+
+        {error && <div className="error-banner" role="alert">{error}</div>}
+
+        <section className="welcome-row" id="overview">
+          <div><h2>Industrial acoustic monitoring</h2><p>Track compressor assets, review acoustic events, and manage investigations.</p></div>
+          <span className="local-pill">● ON-PREMISE</span>
+        </section>
+
+        <section className="metrics-grid" aria-label="Fleet summary">
+          <article className="metric-card"><span className="metric-label">REGISTERED ASSETS</span><strong>{loading ? "—" : assets.length}</strong><small>All compressor families</small></article>
+          <article className="metric-card"><span className="metric-label">ACTIVE ASSETS</span><strong>{loading ? "—" : activeAssets}</strong><small>Marked operational</small></article>
+          <article className="metric-card"><span className="metric-label">OPEN EVENTS</span><strong>{loading ? "—" : openEvents}</strong><small>Awaiting resolution</small></article>
+          <article className="metric-card"><span className="metric-label">CRITICAL EVENTS</span><strong className="critical-number">{loading ? "—" : criticalEvents}</strong><small>Require priority review</small></article>
+        </section>
+
+        <section className="content-grid">
+          <article className="panel assets-panel" id="assets">
+            <div className="panel-heading">
+              <div><span className="eyebrow">EQUIPMENT REGISTER</span><h3>Compressor assets</h3></div>
+              <button className="primary-button" onClick={() => setShowAssetForm((value) => !value)}>＋ Add asset</button>
+            </div>
+
+            {showAssetForm && (
+              <form className="asset-form" onSubmit={addAsset}>
+                <label>Asset name<input required value={assetName} onChange={(event) => setAssetName(event.target.value)} placeholder="e.g. Compressor Line 01" /></label>
+                <label>Compressor family<select value={family} onChange={(event) => setFamily(event.target.value)}>
+                  <option value="reciprocating">Reciprocating / piston</option>
+                  <option value="rotary_screw">Rotary screw</option>
+                  <option value="scroll">Scroll</option>
+                  <option value="centrifugal">Centrifugal</option>
+                  <option value="rotary_vane">Rotary vane</option>
+                  <option value="diaphragm">Diaphragm</option>
+                  <option value="axial">Axial</option>
+                  <option value="other">Other / configurable</option>
+                </select></label>
+                <label>Location<input value={location} onChange={(event) => setLocation(event.target.value)} placeholder="Factory / production line" /></label>
+                <div className="form-actions"><button type="button" className="secondary-button" onClick={() => setShowAssetForm(false)}>Cancel</button><button className="primary-button" type="submit">Save asset</button></div>
+              </form>
+            )}
+
+            {loading ? <div className="empty-state">Loading equipment register…</div> : assets.length === 0 ? (
+              <div className="empty-state"><div className="empty-icon">▦</div><strong>No compressor assets yet</strong><span>Add your first compressor to start building the fleet register.</span></div>
+            ) : (
+              <div className="table-wrap"><table><thead><tr><th>ASSET</th><th>FAMILY</th><th>LOCATION</th><th>STATUS</th></tr></thead><tbody>
+                {assets.map((asset) => <tr key={asset.id}><td><strong>{asset.name}</strong><small>{asset.manufacturer || "Manufacturer not set"}{asset.model ? ` · ${asset.model}` : ""}</small></td><td>{asset.compressor_family.replaceAll("_", " ")}</td><td>{asset.location || "—"}</td><td><span className={`status-tag ${asset.operating_status}`}>{asset.operating_status}</span></td></tr>)}
+              </tbody></table></div>
+            )}
+          </article>
+
+          <article className="panel events-panel" id="events">
+            <div className="panel-heading">
+              <div><span className="eyebrow">OPERATOR WORKFLOW</span><h3>Alert review center</h3></div>
+              <select className="filter-select" aria-label="Filter events" value={eventFilter} onChange={(event) => setEventFilter(event.target.value)}>
+                <option value="all">All events</option><option value="open">Open</option><option value="acknowledged">Acknowledged</option><option value="investigating">Investigating</option><option value="resolved">Resolved</option>
+              </select>
+            </div>
+            {loading ? <div className="empty-state">Loading event inbox…</div> : events.filter((item) => eventFilter === "all" || item.status === eventFilter).length === 0 ? (
+              <div className="empty-state"><div className="empty-icon">◉</div><strong>No matching events</strong><span>New review candidates will appear here after an eligible acoustic screening.</span></div>
+            ) : (
+              <div className="event-list">{events.filter((item) => eventFilter === "all" || item.status === eventFilter).slice(0, 12).map((item) => (
+                <button type="button" className={`event-row event-selectable ${selectedEventId === item.id ? "event-selected" : ""}`} key={item.id} onClick={() => setSelectedEventId(item.id)}>
+                  <div className={`severity-mark ${item.severity}`} />
+                  <div className="event-copy"><strong>{item.title}</strong><p>{item.description || "No additional details"}</p><small>{new Date(item.created_at).toLocaleString()}{item.occurrence_count && item.occurrence_count > 1 ? ` · ${item.occurrence_count} observations` : ""}</small></div>
+                  <div className="event-actions"><span className={`status-tag ${item.status}`}>{statusLabel[item.status] || item.status}</span></div>
+                </button>
+              ))}</div>
+            )}
+            {events.find((item) => item.id === selectedEventId) && (() => {
+              const item = events.find((candidate) => candidate.id === selectedEventId)!;
+              return <div className="review-detail">
+                <div className="review-detail-heading"><div><span className="eyebrow">SELECTED EVENT</span><strong>{item.title}</strong></div><span className={`status-tag ${item.status}`}>{statusLabel[item.status] || item.status}</span></div>
+                <p>{item.description || "No additional details supplied."}</p>
+                <div className="review-meta"><span>Occurrences <strong>{item.occurrence_count || 1}</strong></span><span>Last seen <strong>{item.last_seen_at ? new Date(item.last_seen_at).toLocaleString() : "—"}</strong></span></div>
+                {item.status !== "resolved" && <div className="review-actions">
+                  {item.status === "open" && <button className="secondary-button" onClick={() => void changeEventStatus(item, "acknowledged")}>Acknowledge</button>}
+                  {item.status !== "investigating" && <button className="secondary-button" onClick={() => void changeEventStatus(item, "investigating")}>Investigate</button>}
+                  <button className="primary-button" onClick={() => void changeEventStatus(item, "resolved")}>Resolve event</button>
+                </div>}
+                {selectedScreening && <div className="evidence-card">
+                  <span className="eyebrow">LINKED SCREENING EVIDENCE</span>
+                  <strong>{selectedScreening.original_filename}</strong>
+                  <small>{selectedScreening.compressor_family.replaceAll("_", " ")} · {selectedScreening.operating_condition} · {new Date(selectedScreening.created_at).toLocaleString()}</small>
+                  <div className="evidence-metrics">
+                    <span>Flagged frames <strong>{selectedScreening.decision.frame_summary?.flagged_frame_count ?? "—"}</strong></span>
+                    <span>Flagged ratio <strong>{selectedScreening.decision.frame_summary?.flagged_frame_ratio !== undefined ? (selectedScreening.decision.frame_summary.flagged_frame_ratio * 100).toFixed(1) + "%" : "—"}</strong></span>
+                    <span>Longest run <strong>{selectedScreening.decision.frame_summary?.longest_consecutive_flagged_frames ?? "—"}</strong></span>
+                  </div>
+                  <p className="analysis-disclaimer">{selectedScreening.decision.message}</p>
+                </div>}
+              </div>;
+            })()}
+          </article>
+        </section>
+
+        <section className="panel screening-panel" aria-label="Recent acoustic screenings">
+          <div className="panel-heading"><div><span className="eyebrow">MODEL SCREENING HISTORY</span><h3>Recent acoustic screenings</h3></div><span className="count-badge">{screenings.length} recent</span></div>
+          {screenings.length === 0 ? <div className="empty-state">No baseline screenings recorded yet. Upload a recording to the scoring endpoint after registering an eligible model.</div> : (
+            <div className="table-wrap"><table><thead><tr><th>TIME</th><th>ASSET</th><th>RECORDING</th><th>FAMILY / CONDITION</th><th>MODEL</th></tr></thead><tbody>
+              {screenings.map((item) => <tr key={item.id}><td>{new Date(item.created_at).toLocaleString()}</td><td>{assets.find((asset) => asset.id === item.asset_id)?.name || "Unassigned"}</td><td><strong>{item.original_filename}</strong></td><td>{item.compressor_family.replaceAll("_", " ")} / {item.operating_condition}</td><td><small>{item.model_id.slice(0, 12)}…</small></td></tr>)}
+            </tbody></table></div>
+          )}
+        </section>
+
+
+        <section className="panel live-monitor-panel" id="live-monitor">
+          <div className="panel-heading">
+            <div><span className="eyebrow">REAL-TIME MICROPHONE INPUT</span><h3>Live acoustic monitoring</h3></div>
+            <span className={liveMicActive ? "live-state active" : "live-state"}>{liveMicActive ? "● CAPTURING" : liveSession?.status === "stopped" ? "SESSION STOPPED" : "● STANDBY"}</span>
+          </div>
+          <p className="live-intro">Capture from this browser's microphone or connected USB audio interface. Audio is sent to the local API in two-second WAV windows.</p>
+          <div className="live-controls">
+            <label>Compressor asset<select value={selectedAssetId} onChange={(event) => setSelectedAssetId(event.target.value)} disabled={liveMicActive}>
+              <option value="">Select asset</option>{assets.map((asset) => <option key={asset.id} value={asset.id}>{asset.name} · {asset.compressor_family.replaceAll("_", " ")}</option>)}
+            </select></label>
+            <label>Baseline model<select value={selectedModelId} onChange={(event) => setSelectedModelId(event.target.value)} disabled={liveMicActive || !selectedAssetId}>
+              <option value="">Select model</option>{models.filter((model) => model.compressor_family === assets.find((asset) => asset.id === selectedAssetId)?.compressor_family && ["research_unvalidated", "eligible_for_review"].includes(model.status)).map((model) => <option key={model.id} value={model.id}>{model.operating_condition} · {model.status.replaceAll("_", " ")}</option>)}
+            </select></label>
+            <label>Operating condition<input value={liveCondition} onChange={(event) => setLiveCondition(event.target.value)} disabled={liveMicActive} placeholder="steady" /></label>
+            <label>Measured RPM (optional)<input type="number" min="1" max="200000" value={liveRpm} onChange={(event) => setLiveRpm(event.target.value)} disabled={liveMicActive} placeholder="e.g. 1800" /></label>
+            <label>Load % (optional)<input type="number" min="0" max="100" value={liveLoad} onChange={(event) => setLiveLoad(event.target.value)} disabled={liveMicActive} placeholder="0–100" /></label>
+            <div className="live-buttons">
+              {!liveMicActive ? <button className="primary-button" disabled={liveBusy || !selectedAssetId || !selectedModelId} onClick={() => void startLiveMonitoring()}>{liveBusy ? "Starting…" : "Start microphone"}</button> :
+                <button className="danger-button" disabled={liveBusy} onClick={() => void stopLiveMonitoring()}>{liveBusy ? "Stopping…" : "Stop monitoring"}</button>}
+            </div>
+          </div>
+          {liveError && <div className="live-error" role="alert">{liveError}</div>}
+          {liveSession && <div className="live-session-meta"><span>Session <strong>{liveSession.id.slice(0, 8)}…</strong></span><span>Sample rate <strong>{(liveSession.sample_rate / 1000).toFixed(1)} kHz</strong></span><span>Chunks processed <strong>{liveSession.chunk_count}</strong></span><span>State <strong>{liveSession.status}</strong></span></div>}
+          {latestTemporalSummary && <div className="live-temporal-summary">
+            <span className="eyebrow">ROLLING TEMPORAL SCREEN</span>
+            <strong>{latestTemporalSummary.state.replaceAll("_", " ")}</strong>
+            <div className="live-session-meta">
+              <span>Flagged windows <strong>{(latestTemporalSummary.flagged_chunk_ratio * 100).toFixed(0)}%</strong></span>
+              <span>Consecutive <strong>{latestTemporalSummary.consecutive_flagged_chunks}</strong></span>
+              <span>Latest score <strong>{latestTemporalSummary.latest_score?.toFixed(2) ?? "—"}</strong></span>
+              <span>Score trend <strong>{latestTemporalSummary.score_slope_per_chunk.toFixed(3)} / chunk</strong></span>
+            </div>
+            <p>{latestTemporalSummary.interpretation}</p>
+          </div>}
+          <div className="live-chunk-list">
+            <div className="live-chunk-heading"><strong>Recent live windows</strong><span>{liveChunks.length} shown</span></div>
+            {liveChunks.length === 0 ? <div className="history-empty">Start microphone monitoring to see rolling acoustic screening results.</div> :
+              [...liveChunks].reverse().map((chunk) => <div className="live-chunk-row" key={chunk.chunk_id}>
+                <span className="chunk-sequence">#{chunk.sequence}</span>
+                <div><strong>{chunk.decision.persistence_candidate ? "Review candidate" : "No persistence candidate"}</strong><small>{new Date(chunk.created_at).toLocaleTimeString()} · {chunk.duration_seconds.toFixed(1)} s · quality: {chunk.quality.status || "passed"}</small></div>
+                <span className={chunk.decision.persistence_candidate ? "chunk-result flagged" : "chunk-result"}>{chunk.decision.persistence_candidate ? "REVIEW" : "SCREENED"}</span>
+              </div>)}
+          </div>
+          <p className="analysis-disclaimer">Research screening only. Microphone capture is browser-based; use localhost or HTTPS and grant permission. Results are not fault diagnoses or production alarms. Browser acoustic processing and operating conditions may differ from the field installation.</p>
+        </section>
+
+        <section className="analysis-workspace" id="analysis">
+          <div className="section-heading"><div><span className="eyebrow">SIGNAL INSPECTION</span><h2>Acoustic analysis lab</h2><p>Upload a short recording and inspect its signal quality and extracted acoustic features.</p></div><span className="research-tag">NO FAULT CLASSIFIER ENABLED</span></div>
+          <div className="content-grid analysis-grid">
+            <article className="panel">
+              <div className="panel-heading"><div><span className="eyebrow">NEW INSPECTION</span><h3>Analyze recording</h3></div></div>
+              <form className="analysis-form" onSubmit={analyzeRecording}>
+                <label>Compressor asset
+                  <select required value={selectedAssetId} onChange={(event) => { setSelectedAssetId(event.target.value); setAnalysisResult(null); }}>
+                    <option value="">Select a registered compressor</option>
+                    {assets.map((asset) => <option key={asset.id} value={asset.id}>{asset.name} · {asset.compressor_family.replaceAll("_", " ")}</option>)}
+                  </select>
+                </label>
+                <label>Audio file
+                  <input id="audio-file" type="file" accept=".wav,.flac,.ogg,.aiff,.aif,audio/*" required onChange={(event) => setSelectedFile(event.target.files?.[0] || null)} />
+                  <small>WAV, FLAC, OGG or AIFF · up to 25 MiB · maximum 60 seconds</small>
+                </label>
+                <button className="primary-button" type="submit" disabled={analysisBusy || !selectedAssetId || !selectedFile}>{analysisBusy ? "Analyzing recording…" : "Run acoustic inspection"}</button>
+              </form>
+              {analysisResult && <div className="analysis-result">
+                <div className="result-title"><strong>Inspection complete</strong><span className="status-tag acknowledged">Analysis only</span></div>
+                <div className="result-metrics">
+                  <div><small>DURATION</small><strong>{analysisResult.recording.duration_seconds.toFixed(2)} s</strong></div>
+                  <div><small>SAMPLE RATE</small><strong>{(analysisResult.recording.sample_rate / 1000).toFixed(1)} kHz</strong></div>
+                  <div><small>CHANNELS</small><strong>{analysisResult.recording.channels}</strong></div>
+                  <div><small>RMS LEVEL</small><strong>{analysisResult.quality.rms.toFixed(4)}</strong></div>
+                  <div><small>PEAK AMPLITUDE</small><strong>{analysisResult.quality.peak_amplitude.toFixed(4)}</strong></div>
+                  <div><small>CLIPPED SAMPLES</small><strong>{(analysisResult.quality.clipped_sample_fraction * 100).toFixed(2)}%</strong></div>
+                </div>
+                <audio controls preload="metadata" src={"/api/v1/analyses/" + analysisResult.analysis_id + "/recording"} />
+                <p className="analysis-disclaimer">{analysisResult.decision.message}</p>
+              </div>}
+              <div className="baseline-screening">
+                <div className="panel-heading"><div><span className="eyebrow">RESEARCH BASELINE</span><h3>Run anomaly screening</h3></div><span className="research-tag">NOT A DIAGNOSIS</span></div>
+                <form className="analysis-form" onSubmit={scoreBaselineRecording}>
+                  <label>Registered model
+                    <select required value={selectedModelId} onChange={(event) => { setSelectedModelId(event.target.value); setBaselineResult(null); }} disabled={!selectedAssetId}>
+                      <option value="">Select a compatible baseline</option>
+                      {models.filter((model) => model.compressor_family === assets.find((asset) => asset.id === selectedAssetId)?.compressor_family && ["research_unvalidated", "eligible_for_review"].includes(model.status)).map((model) => <option key={model.id} value={model.id}>{model.compressor_family.replaceAll("_", " ")} · {model.operating_condition} · {model.status.replaceAll("_", " ")}</option>)}
+                    </select>
+                    {models.length === 0 && <small>No registered models found. Train and register a healthy baseline using the CLI first.</small>}
+                  </label>
+                  <label>Screening audio
+                    <input id="baseline-audio-file" type="file" accept=".wav,.flac,.ogg,.aiff,.aif,audio/*" required onChange={(event) => setBaselineFile(event.target.files?.[0] || null)} />
+                    <small>Audio is quality-gated before scoring. The uploaded file is temporary and is not retained by baseline screening.</small>
+                  </label>
+                  <button className="primary-button" type="submit" disabled={analysisBusy || !selectedAssetId || !selectedModelId || !baselineFile}>{analysisBusy ? "Screening…" : "Score against baseline"}</button>
+                </form>
+                {baselineResult && <div className="analysis-result">
+                  <div className="result-title"><strong>Research screening complete</strong><span className="status-tag acknowledged">{baselineResult.decision.persistence_candidate ? "Review candidate" : "No persistence candidate"}</span></div>
+                  <p className="analysis-disclaimer">{baselineResult.decision.message}</p>
+                  {baselineResult.generated_event && <p className="generated-event-note">{baselineResult.generated_event.deduplicated ? "Updated existing" : "Created new"} review event · {baselineResult.generated_event.occurrence_count} observation(s). Select it in the Alert Review Center above.</p>}
+                </div>}
+              </div>
+            </article>
+            <article className="panel">
+              <div className="panel-heading"><div><span className="eyebrow">ASSET CONTEXT</span><h3>Selected compressor</h3></div></div>
+              {assets.find((asset) => asset.id === selectedAssetId) ? (
+                <div className="asset-detail">
+                  <strong>{assets.find((asset) => asset.id === selectedAssetId)?.name}</strong>
+                  <span>{assets.find((asset) => asset.id === selectedAssetId)?.compressor_family.replaceAll("_", " ")}</span>
+                  <small>{assets.find((asset) => asset.id === selectedAssetId)?.location || "Location not set"}</small>
+                  <div className="history-heading">Recording history <span>{assetHistory.length}</span></div>
+                  {assetHistory.length === 0 ? <div className="history-empty">No recordings for this compressor yet.</div> : assetHistory.map((item) => (
+                    <div className="history-item" key={item.id}>
+                      <div><strong>{item.original_filename}</strong><small>{new Date(item.created_at).toLocaleString()} · {item.duration_seconds.toFixed(1)} s</small></div>
+                      <audio controls preload="none" src={"/api/v1/analyses/" + item.id + "/recording"} />
+                    </div>
+                  ))}
+                </div>
+              ) : <div className="empty-state"><strong>No asset selected</strong><span>Register a compressor first, then associate recordings with it.</span></div>}
+            </article>
+          </div>
+          {analysisResult && <article className="panel feature-panel">
+            <div className="panel-heading"><div><span className="eyebrow">DSP FEATURE SUMMARY</span><h3>Extracted acoustic features</h3></div><span className="count-badge">{Object.keys(analysisResult.features).length} features</span></div>
+            <div className="feature-grid">{Object.entries(analysisResult.features).map(([name, values]) => <div className="feature-tile" key={name}><span>{name.replaceAll("_", " ")}</span><strong>{values.mean.toFixed(4)}</strong><small>Maximum {values.max.toFixed(4)}</small></div>)}</div>
+          </article>}
+        </section>
+        <section className="notice-panel">
+          <div className="notice-icon">ⓘ</div>
+          <div><strong>Research screening is not a fault diagnosis</strong><p>Registered healthy baselines can flag persistent acoustic deviations for operator review. No named mechanical fault is inferred, and these research events are not production safety alarms.</p></div>
+          <span className="research-tag">MODEL VALIDATION PENDING</span>
+        </section>
+        <footer>LOCAL-FIRST INDUSTRIAL AI <span>·</span> UNIVERSAL COMPRESSOR ACOUSTIC INTELLIGENCE</footer>
+      </main>
+    </div>
+  );
+}
+
+export default App;
