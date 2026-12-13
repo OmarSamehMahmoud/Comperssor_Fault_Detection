@@ -72,3 +72,77 @@ def test_rejects_invalid_history_limit(tmp_path):
     client = TestClient(create_app(tmp_path))
     response = client.get("/api/v1/analyses?limit=0")
     assert response.status_code == 422
+
+
+def test_asset_registry_create_list_get_and_update(tmp_path):
+    client = TestClient(create_app(tmp_path))
+    created = client.post(
+        "/api/v1/assets",
+        json={
+            "name": "Plant compressor A",
+            "compressor_family": "Reciprocating",
+            "manufacturer": "ACME",
+            "location": "Factory 1",
+        },
+    )
+    assert created.status_code == 201
+    asset = created.json()
+    assert asset["compressor_family"] == "reciprocating"
+    assert client.get("/api/v1/assets").json()["count"] == 1
+    assert client.get(f"/api/v1/assets/{asset['id']}").json()["name"] == "Plant compressor A"
+
+    updated = client.patch(
+        f"/api/v1/assets/{asset['id']}",
+        json={"operating_status": "maintenance", "location": "Workshop"},
+    )
+    assert updated.status_code == 200
+    assert updated.json()["operating_status"] == "maintenance"
+    assert updated.json()["location"] == "Workshop"
+
+
+def test_event_lifecycle_and_asset_link(tmp_path):
+    client = TestClient(create_app(tmp_path))
+    asset = client.post(
+        "/api/v1/assets",
+        json={"name": "Scroll-01", "compressor_family": "scroll"},
+    ).json()
+
+    created = client.post(
+        "/api/v1/events",
+        json={
+            "asset_id": asset["id"],
+            "title": "Unusual acoustic activity",
+            "description": "Requires operator investigation.",
+            "severity": "high",
+        },
+    )
+    assert created.status_code == 201
+    event = created.json()
+    assert event["status"] == "open"
+    assert event["asset_id"] == asset["id"]
+
+    acknowledged = client.patch(
+        f"/api/v1/events/{event['id']}",
+        json={"status": "acknowledged"},
+    )
+    assert acknowledged.status_code == 200
+    assert acknowledged.json()["status"] == "acknowledged"
+    assert client.get("/api/v1/events?status=acknowledged").json()["count"] == 1
+
+    resolved = client.patch(
+        f"/api/v1/events/{event['id']}",
+        json={"status": "resolved"},
+    )
+    assert resolved.json()["status"] == "resolved"
+
+
+def test_event_rejects_unknown_asset_and_invalid_status(tmp_path):
+    client = TestClient(create_app(tmp_path))
+    missing_asset = client.post(
+        "/api/v1/events",
+        json={"asset_id": "missing", "title": "Review audio"},
+    )
+    assert missing_asset.status_code == 404
+
+    invalid_status = client.get("/api/v1/events?status=closed")
+    assert invalid_status.status_code == 422
