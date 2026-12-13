@@ -55,3 +55,11 @@ Phase 1 progress: the initial Dataset Manager is implemented and covered by unit
 - [ ] User roles, audit log, backup/restore, and packaged deployment.
 
 The platform track runs alongside the scientific validation track. A working UI or API does not imply that compressor fault models are scientifically validated.
+
+
+### Healthy-baseline research workbench
+- [x] Curated healthy-only training with strict family and operating-condition matching.
+- [x] Multi-session and multi-machine provenance checks.
+- [x] JSON artifacts with source hashes and artifact integrity verification.
+- [x] Research-only deviation scoring; no named fault outputs or production approval.
+- [ ] Independent holdout evaluation by machine/session before deployment.
