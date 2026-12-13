@@ -160,3 +160,12 @@ compressor-ai attach-evaluation --model-id <MODEL_ID> --report .\\var\\reports\\
 ```
 
 The SQLite registry defaults to `./var/compressor_ai/model_registry.sqlite3`. Evaluation gates default to 90% sensitivity and specificity. Passing both gates changes the registry status to `eligible_for_review`, never to approved or production. Evaluation is binary deviation screening only and is not named fault diagnosis or proof of field validity.
+
+
+## Universal compressor and fault coverage model
+
+The platform's equipment-family catalog and acoustic fault taxonomy are documented in [Compressor Family Catalog](docs/COMPRESSOR_FAMILY_CATALOG.md) and [Fault Taxonomy](docs/FAULT_TAXONOMY.md). The machine-readable family and inference-outcome catalog is [schemas/compressor_family_catalog.json](schemas/compressor_family_catalog.json).
+
+The catalog covers reciprocating, rotary screw, rotary vane, scroll, centrifugal, axial, diaphragm, liquid-ring, Roots/lobe, and explicitly unsupported/other mechanisms. Cataloguing a family does not mean a validated model exists for it. Each family and operating condition advances through separate data, baseline, evaluation, diagnosis, and field-validation states.
+
+The inference contract distinguishes healthy-like, known abnormal, unknown abnormal, out-of-distribution, insufficient audio quality, insufficient context, and inconclusive outcomes. Unknown abnormal sounds must remain unknown until supported by new labeled evidence; the system must not force them into the nearest known fault class.
