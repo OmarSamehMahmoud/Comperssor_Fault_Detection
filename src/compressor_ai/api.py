@@ -23,6 +23,7 @@ from compressor_ai.features import extract_features
 from compressor_ai.quality import assess_audio_quality
 from compressor_ai.registry import get_model, list_models
 from compressor_ai.training import score_audio
+from compressor_ai.temporal import summarize_temporal_samples
 
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 MAX_DURATION_SECONDS = 60.0
@@ -149,9 +150,15 @@ def _database(data_dir: Path) -> sqlite3.Connection:
         id TEXT PRIMARY KEY, session_id TEXT NOT NULL, sequence INTEGER NOT NULL,
         created_at TEXT NOT NULL, duration_seconds REAL NOT NULL,
         quality_json TEXT NOT NULL, decision_json TEXT NOT NULL,
+        rpm REAL, load_percent REAL,
         UNIQUE(session_id, sequence),
         FOREIGN KEY(session_id) REFERENCES live_sessions(id)
     )""")
+    live_columns = {row["name"] for row in connection.execute("PRAGMA table_info(live_samples)").fetchall()}
+    if "rpm" not in live_columns:
+        connection.execute("ALTER TABLE live_samples ADD COLUMN rpm REAL")
+    if "load_percent" not in live_columns:
+        connection.execute("ALTER TABLE live_samples ADD COLUMN load_percent REAL")
     connection.commit()
     return connection
 
@@ -400,7 +407,13 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
     @app.post("/api/v1/live-sessions/{session_id}/chunks")
     async def ingest_live_chunk(
         session_id: str, file: UploadFile = File(...),  # noqa: B008
+        rpm: float | None = Form(default=None),
+        load_percent: float | None = Form(default=None),
     ) -> dict[str, Any]:
+        if rpm is not None and (not np.isfinite(rpm) or not 1 <= rpm <= 200000):
+            raise HTTPException(status_code=422, detail="rpm must be between 1 and 200000")
+        if load_percent is not None and (not np.isfinite(load_percent) or not 0 <= load_percent <= 100):
+            raise HTTPException(status_code=422, detail="load_percent must be between 0 and 100")
         suffix = Path(file.filename or "").suffix.lower()
         if suffix not in {".wav"}:
             raise HTTPException(status_code=415, detail="Live chunks must be WAV/PCM recordings")
@@ -457,9 +470,10 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
             sequence = int(current["chunk_count"]) + 1
             connection.execute(
                 """INSERT INTO live_samples (id, session_id, sequence, created_at,
-                   duration_seconds, quality_json, decision_json) VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                   duration_seconds, quality_json, decision_json, rpm, load_percent)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (chunk_id, session_id, sequence, now, duration,
-                 json.dumps(quality.to_dict()), json.dumps(decision)),
+                 json.dumps(quality.to_dict()), json.dumps(decision), rpm, load_percent),
             )
             connection.execute(
                 "UPDATE live_sessions SET chunk_count = ? WHERE id = ?", (sequence, session_id)
@@ -468,6 +482,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
         return {
             "chunk_id": chunk_id, "session_id": session_id, "sequence": sequence,
             "created_at": now, "duration_seconds": duration,
+            "rpm": rpm, "load_percent": load_percent,
             "quality": quality.to_dict(), "decision": decision,
         }
 
@@ -494,7 +509,8 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
             if row is None:
                 raise HTTPException(status_code=404, detail="Live session not found")
             chunks = connection.execute(
-                """SELECT id, sequence, created_at, duration_seconds, quality_json, decision_json
+                """SELECT id, sequence, created_at, duration_seconds, quality_json, decision_json,
+                          rpm, load_percent
                    FROM live_samples WHERE session_id = ? ORDER BY sequence""", (session_id,)
             ).fetchall()
         result = dict(row)
@@ -503,6 +519,11 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
              "decision": json.loads(item["decision_json"])}
             for item in chunks
         ]
+        result["temporal_summary"] = summarize_temporal_samples([
+            {"sequence": item["sequence"], "rpm": item["rpm"],
+             "load_percent": item["load_percent"], "decision": item["decision"]}
+            for item in result["chunks"]
+        ])
         return result
 
     @app.get("/api/v1/models")
