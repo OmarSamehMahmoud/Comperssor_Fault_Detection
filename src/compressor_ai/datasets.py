@@ -77,9 +77,11 @@ def validate_record(\n    record: dict[str, Any],\n    *,\n    check_file: bool 
         raise ValueError(f"split must be one of: {', '.join(sorted(SPLITS))}")
 
     if check_file:
-        dataset_root = Path(str(record.get("_dataset_root", "."))).resolve()
-        audio_path = (dataset_root / relative_path).resolve()
-        if dataset_root not in audio_path.parents:
+        if dataset_root is None:
+            raise ValueError("dataset_root is required when check_file=True")
+        resolved_root = Path(dataset_root).resolve()
+        audio_path = (resolved_root / relative_path).resolve()
+        if resolved_root not in audio_path.parents:
             raise ValueError("Audio path escapes the dataset root")
         if not audio_path.is_file():
             raise FileNotFoundError(audio_path)
@@ -99,7 +101,7 @@ def load_manifest(\n    path: str | Path,\n    *,\n    dataset_root: str | Path 
     for record in records:
         if not isinstance(record, dict):
             raise TypeError("Every manifest item must be a JSON object")
-        validate_record(record)
+        validate_record(record, check_file=verify_files, dataset_root=dataset_root)
         sample_id = str(record["sample_id"])
         if sample_id in sample_ids:
             raise ValueError(f"Duplicate sample_id: {sample_id}")
