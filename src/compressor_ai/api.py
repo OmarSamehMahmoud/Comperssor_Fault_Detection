@@ -264,9 +264,9 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
         file: UploadFile = File(...),  # noqa: B008
         rpm: float = Form(...),  # noqa: B008
         tolerance_hz: float = Form(...),  # noqa: B008
-        bearing_geometry: str | None = Form(default=None),
-        passing_element_count: int | None = Form(default=None),
-        gear_geometry: str | None = Form(default=None),
+        bearing_geometry: str | None = Form(default=None),  # noqa: B008
+        passing_element_count: int | None = Form(default=None),  # noqa: B008
+        gear_geometry: str | None = Form(default=None),  # noqa: B008
     ) -> dict[str, Any]:
         """Compare theoretical references with measured audio peaks using explicit tolerance."""
         if not np.isfinite(rpm) or not 1 <= rpm <= 200000:
