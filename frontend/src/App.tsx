@@ -391,6 +391,9 @@ function App() {
       const source = context.createMediaStreamSource(stream);
       const processor = context.createScriptProcessor(4096, 1, 1);
       sourceRef.current = source; processorRef.current = processor;
+      const silentGain = context.createGain();
+      silentGain.gain.value = 0;
+      silentGainRef.current = silentGain;
       processor.onaudioprocess = (event) => {
         const input = event.inputBuffer.getChannelData(0);
         sampleBuffersRef.current.push(new Float32Array(input));
