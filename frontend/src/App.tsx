@@ -1,6 +1,34 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 
+type SignaturePhenomenon = {
+  id: string;
+  label: string;
+  descriptors: string[];
+  what_it_means: string;
+  possible_mechanisms: string[];
+  required_context: string[];
+  corroboration: string[];
+  limitations: string[];
+};
+type SignatureFamily = {
+  family_id: string;
+  label: string;
+  mechanism_focus: string[];
+  priority_phenomena: string[];
+  must_capture: string[];
+};
+type SignatureLibrary = {
+  status: string;
+  phenomena: SignaturePhenomenon[];
+  family_guidance: SignatureFamily[];
+  candidate_hypotheses: {
+    id: string; label: string; supporting_observations: string[];
+    required_geometry: string[]; independent_evidence: string[]; do_not_conclude: string;
+  }[];
+  validation_requirements: { dataset_requirements: string[]; evaluation_requirements: string[]; safety: string };
+};
+
 type Asset = {
   id: string;
   name: string;
@@ -193,6 +221,9 @@ function App() {
   const [events, setEvents] = useState<EventItem[]>([]);
   const [screenings, setScreenings] = useState<ScreeningItem[]>([]);
   const [models, setModels] = useState<ModelItem[]>([]);
+  const [signatureLibrary, setSignatureLibrary] = useState<SignatureLibrary | null>(null);
+  const [signatureFamilyFilter, setSignatureFamilyFilter] = useState("all");
+  const [signatureSearch, setSignatureSearch] = useState("");
   const [selectedModelId, setSelectedModelId] = useState("");
   const [baselineFile, setBaselineFile] = useState<File | null>(null);
   const [baselineResult, setBaselineResult] = useState<BaselineScoreResult | null>(null);
@@ -238,28 +269,31 @@ function App() {
   const refresh = useCallback(async () => {
     setError("");
     try {
-      const [healthResponse, assetsResponse, eventsResponse, screeningsResponse, modelsResponse] = await Promise.all([
+      const [healthResponse, assetsResponse, eventsResponse, screeningsResponse, modelsResponse, signatureLibraryResponse] = await Promise.all([
         fetch("/api/v1/health"),
         fetch("/api/v1/assets"),
         fetch("/api/v1/events?limit=100"),
         fetch("/api/v1/screenings?limit=20"),
         fetch("/api/v1/models"),
+        fetch("/api/v1/signature-library"),
       ]);
-      if (!healthResponse.ok || !assetsResponse.ok || !eventsResponse.ok || !screeningsResponse.ok || !modelsResponse.ok) {
+      if (!healthResponse.ok || !assetsResponse.ok || !eventsResponse.ok || !screeningsResponse.ok || !modelsResponse.ok || !signatureLibraryResponse.ok) {
         throw new Error("The API returned an error. Check that the backend is running.");
       }
-      const [health, assetData, eventData, screeningData, modelData] = await Promise.all([
+      const [health, assetData, eventData, screeningData, modelData, signatureLibraryData] = await Promise.all([
         healthResponse.json(),
         assetsResponse.json(),
         eventsResponse.json(),
         screeningsResponse.json(),
         modelsResponse.json(),
+        signatureLibraryResponse.json(),
       ]);
       setApiOnline(health.status === "ok");
       setAssets(assetData.items);
       setEvents(eventData.items);
       setScreenings(screeningData.items);
       setModels(modelData.items);
+      setSignatureLibrary(signatureLibraryData);
       setSelectedEventId((current) => current || eventData.items[0]?.id || "");
       setSelectedAssetId((current) => current || assetData.items[0]?.id || "");
     } catch (cause) {
@@ -583,6 +617,7 @@ function App() {
           <a className="nav-item" href="#events"><span>◉</span> Event inbox</a>
           <a className="nav-item" href="#live-monitor"><span>◉</span> Live monitoring</a>
           <a className="nav-item" href="#analysis"><span>⌁</span> Acoustic analysis</a>
+          <a className="nav-item" href="#signature-library"><span>⌘</span> Signature library</a>
           <a className="nav-item muted" href="#models"><span>✳</span> AI workbench</a>
         </nav>
         <div className="sidebar-bottom">
@@ -909,6 +944,64 @@ function App() {
             <div className="panel-heading"><div><span className="eyebrow">DSP FEATURE SUMMARY</span><h3>Extracted acoustic features</h3></div><span className="count-badge">{Object.keys(analysisResult.features).length} features</span></div>
             <div className="feature-grid">{Object.entries(analysisResult.features).map(([name, values]) => <div className="feature-tile" key={name}><span>{name.replaceAll("_", " ")}</span><strong>{values.mean.toFixed(4)}</strong><small>Maximum {values.max.toFixed(4)}</small></div>)}</div>
           </article>}
+        </section>
+        <section className="signature-library-section" id="signature-library">
+          <div className="section-heading">
+            <div><span className="eyebrow">ENGINEERING REFERENCE · RESEARCH ONLY</span><h2>Compressor acoustic signature library</h2><p>Interpret acoustic observations in the context of compressor construction, geometry, RPM and operating state.</p></div>
+            <span className="research-tag">HYPOTHESES · NOT DIAGNOSES</span>
+          </div>
+          {signatureLibrary ? <>
+            <div className="signature-library-controls">
+              <label>Compressor family
+                <select value={signatureFamilyFilter} onChange={(event) => setSignatureFamilyFilter(event.target.value)}>
+                  <option value="all">All families</option>
+                  {signatureLibrary.family_guidance.map((item) => <option key={item.family_id} value={item.family_id}>{item.label}</option>)}
+                </select>
+              </label>
+              <label>Search acoustic observations
+                <input value={signatureSearch} onChange={(event) => setSignatureSearch(event.target.value)} placeholder="e.g. envelope, pulsation, bearing..." />
+              </label>
+            </div>
+            {(() => {
+              const selectedFamily = signatureLibrary.family_guidance.find((item) => item.family_id === signatureFamilyFilter);
+              const allowed = selectedFamily?.priority_phenomena;
+              const query = signatureSearch.trim().toLowerCase();
+              const phenomena = signatureLibrary.phenomena.filter((item) =>
+                (!allowed || allowed.includes(item.id)) &&
+                (!query || [item.label, item.what_it_means, ...item.descriptors, ...item.possible_mechanisms].join(" ").toLowerCase().includes(query)),
+              );
+              return <>
+                {selectedFamily && <article className="signature-family-guidance">
+                  <h3>{selectedFamily.label} · mechanism-aware context</h3>
+                  <p>{selectedFamily.mechanism_focus.join(" · ")}</p>
+                  <strong>Metadata required before interpretation</strong>
+                  <div className="signature-chip-list">{selectedFamily.must_capture.map((item) => <span key={item}>{item}</span>)}</div>
+                </article>}
+                <div className="signature-phenomena-grid">
+                  {phenomena.map((item) => <article className="signature-phenomenon-card" key={item.id}>
+                    <div className="signature-card-heading"><h3>{item.label}</h3><span>{item.descriptors.join(" · ")}</span></div>
+                    <p>{item.what_it_means}</p>
+                    <div><strong>Possible physical sources</strong><ul>{item.possible_mechanisms.map((value) => <li key={value}>{value}</li>)}</ul></div>
+                    <div><strong>Context needed</strong><ul>{item.required_context.map((value) => <li key={value}>{value}</li>)}</ul></div>
+                    <div><strong>Independent corroboration</strong><ul>{item.corroboration.map((value) => <li key={value}>{value}</li>)}</ul></div>
+                    <div className="signature-limitations"><strong>Important limitations</strong><ul>{item.limitations.map((value) => <li key={value}>{value}</li>)}</ul></div>
+                  </article>)}
+                  {phenomena.length === 0 && <div className="empty-state">No signature reference matches this search.</div>}
+                </div>
+              </>;
+            })()}
+            <div className="candidate-hypotheses">
+              <div className="panel-heading"><div><span className="eyebrow">EVIDENCE GATES</span><h3>Candidate hypotheses · never auto-classified</h3></div></div>
+              <div className="hypothesis-grid">{signatureLibrary.candidate_hypotheses.map((item) => <article key={item.id}>
+                <h4>{item.label}</h4>
+                <strong>Supporting observations</strong><ul>{item.supporting_observations.map((value) => <li key={value}>{value}</li>)}</ul>
+                <strong>Geometry / machine data</strong><ul>{item.required_geometry.map((value) => <li key={value}>{value}</li>)}</ul>
+                <strong>Independent evidence</strong><ul>{item.independent_evidence.map((value) => <li key={value}>{value}</li>)}</ul>
+                <p>{item.do_not_conclude}</p>
+              </article>)}</div>
+            </div>
+            <div className="signature-validation-strip"><strong>Validation gate</strong><span>{signatureLibrary.validation_requirements.safety}</span><ul>{signatureLibrary.validation_requirements.evaluation_requirements.map((value) => <li key={value}>{value}</li>)}</ul></div>
+          </> : <div className="empty-state">Signature reference library is unavailable.</div>}
         </section>
         <section className="notice-panel">
           <div className="notice-icon">ⓘ</div>

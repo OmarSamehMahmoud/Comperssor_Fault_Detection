@@ -165,6 +165,15 @@ def _database(data_dir: Path) -> sqlite3.Connection:
     return connection
 
 
+def _signature_library() -> dict[str, Any]:
+    library_path = Path(__file__).resolve().parent / "data" / "compressor_signature_library.json"
+    try:
+        payload = json.loads(library_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise RuntimeError(f"Compressor signature library is unavailable: {exc}") from exc
+    return payload
+
+
 def _family_catalog() -> dict[str, Any]:
     catalog_path = Path(__file__).resolve().parent / "data" / "compressor_family_catalog.json"
     try:
@@ -190,6 +199,31 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
         ),
     )
     app.state.data_dir = root
+
+    @app.get("/api/v1/signature-library")
+    def get_signature_library(family_id: str | None = None) -> dict[str, Any]:
+        """Return evidence-gated acoustic interpretation guidance, never a diagnosis."""
+        library = _signature_library()
+        if family_id is not None:
+            family = next(
+                (item for item in library["family_guidance"] if item["family_id"] == family_id),
+                None,
+            )
+            if family is None:
+                raise HTTPException(status_code=404, detail="Compressor family not found")
+            return {
+                "schema_version": library["schema_version"],
+                "status": library["status"],
+                "family": family,
+                "phenomena": [
+                    item for item in library["phenomena"]
+                    if item["id"] in family["priority_phenomena"]
+                ],
+                "candidate_hypotheses": library["candidate_hypotheses"],
+                "validation_requirements": library["validation_requirements"],
+                "interpretation_rules": library["interpretation_rules"],
+            }
+        return library
 
     @app.get("/api/v1/compressor-families")
     def list_compressor_families() -> dict[str, Any]:

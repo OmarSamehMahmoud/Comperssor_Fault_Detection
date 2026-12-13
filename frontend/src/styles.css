@@ -312,3 +312,34 @@ footer span{color:#2cae9e;padding:0 5px}
 .advanced-diagnostic-grid p,.advanced-diagnostic-grid small{color:#94a8bd;font-size:10px;line-height:1.5}
 .advanced-peak-list{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
 .advanced-peak-list span{padding:4px 6px;border-radius:4px;background:#1d3449;color:#c4d7e9;font-size:9px}
+
+
+.signature-library-section{margin-top:24px;padding:22px;border:1px solid #263b50;border-radius:12px;background:#0e1b2a}
+.signature-library-section .section-heading{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;margin-bottom:18px}
+.signature-library-section .section-heading h2{margin:5px 0;color:#edf5fd;font-size:20px}
+.signature-library-section .section-heading p{margin:0;color:#91a6bb;font-size:12px}
+.signature-library-controls{display:grid;grid-template-columns: minmax(180px,260px) minmax(220px,1fr);gap:12px;margin:16px 0}
+.signature-library-controls label{display:grid;gap:6px;color:#a9bbcd;font-size:11px}
+.signature-library-controls input,.signature-library-controls select{width:100%;padding:10px;border:1px solid #30465c;border-radius:6px;background:#0a1725;color:#e5eff9;font:inherit}
+.signature-family-guidance{padding:14px;margin:14px 0;border:1px solid #37516c;border-radius:8px;background:#14263a}
+.signature-family-guidance h3{margin:0 0 7px;color:#e6f1fc;font-size:14px}
+.signature-family-guidance p{color:#a4b7ca;font-size:11px}
+.signature-family-guidance>strong,.signature-phenomenon-card strong,.hypothesis-grid strong{display:block;margin:9px 0 5px;color:#d5e3f0;font-size:10px}
+.signature-chip-list{display:flex;flex-wrap:wrap;gap:6px}
+.signature-chip-list span{padding:5px 8px;border-radius:5px;background:#203a52;color:#c8d9e9;font-size:10px}
+.signature-phenomena-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}
+.signature-phenomenon-card,.hypothesis-grid article{padding:13px;border:1px solid #293f55;border-radius:8px;background:#101f30;min-width:0}
+.signature-card-heading h3{margin:0 0 5px;color:#e5eff8;font-size:13px}
+.signature-card-heading span{color:#7f9ab5;font-size:9px}
+.signature-phenomenon-card p,.hypothesis-grid p{color:#a9bbcc;font-size:10px;line-height:1.55}
+.signature-phenomenon-card ul,.hypothesis-grid ul,.signature-validation-strip ul{margin:4px 0 10px;padding-left:16px;color:#9fb2c5;font-size:10px;line-height:1.6}
+.signature-limitations{margin-top:10px;padding-top:7px;border-top:1px solid #2b4055}
+.signature-limitations strong{color:#e6bd82}
+.candidate-hypotheses{margin-top:20px}
+.hypothesis-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+.hypothesis-grid h4{margin:0 0 9px;color:#e7f0f9;font-size:12px}
+.hypothesis-grid article>p{padding-top:8px;border-top:1px solid #31465b;color:#e4bd84}
+.signature-validation-strip{margin-top:16px;padding:14px;border:1px solid #654f31;border-radius:8px;background:#2a241b}
+.signature-validation-strip strong{display:block;color:#f0c98f;font-size:12px}
+.signature-validation-strip span{display:block;margin-top:6px;color:#d7c3a4;font-size:10px}
+@media(max-width:700px){.signature-library-controls{grid-template-columns:1fr}.signature-library-section .section-heading{display:block}.signature-library-section .section-heading .research-tag{display:inline-block;margin-top:10px}}

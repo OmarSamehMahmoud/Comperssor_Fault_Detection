@@ -132,3 +132,19 @@ Accepted live chunks now include `decision.acoustic_diagnostics`:
 - **Shaft-order profile:** reports peaks by integer multiples of average shaft frequency. This is a fixed-speed FFT estimate, **not true tachometer-based order tracking**: it does not resample by shaft angle or compensate for speed variation.
 
 All outputs are descriptive research signals. They do not identify a bearing, valve, piston, winding, lubrication, leakage, or other named fault. Validate with synchronized tachometer/vibration references, controlled seeded-fault experiments, and machine/session-disjoint field data before drawing diagnostic conclusions.
+
+
+## Compressor acoustic signature reference library
+
+The local `/api/v1/signature-library` endpoint serves the packaged, versioned `compressor_signature_library.json` reference. Add `?family_id=<catalog-family-id>` to receive family-specific mechanism focus, required acquisition metadata, and relevant phenomena.
+
+Each phenomenon includes:
+- the measured descriptors it relates to;
+- possible physical mechanisms (not fault labels);
+- operating and acquisition context required for interpretation;
+- independent measurements or inspections needed for corroboration;
+- limitations and common confounders.
+
+Candidate hypotheses include bearing impact, valve/process pulsation, rotor interaction, flow/leakage, mechanical looseness, and electrical/drive excitation. These are not automatically inferred from the audio. For example, bearing characteristic frequencies require verified bearing geometry and measured shaft speed; a generic envelope peak is insufficient.
+
+The library is a research reference. It does not contain universal thresholds, does not validate a fault classifier, and must not be used as a safety alarm or protective trip criterion.

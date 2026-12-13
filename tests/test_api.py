@@ -576,3 +576,30 @@ def test_live_chunk_rejects_unknown_session(tmp_path):
     response = client.post("/api/v1/live-sessions/missing/chunks",
         files={"file": ("chunk.wav", wav_bytes(duration_seconds=2.0), "audio/wav")})
     assert response.status_code == 404
+
+
+def test_signature_library_endpoint_exposes_research_only_guidance(tmp_path):
+    client = TestClient(create_app(tmp_path))
+    response = client.get("/api/v1/signature-library")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "research_hypotheses_not_validated_diagnostics"
+    assert len(body["phenomena"]) >= 8
+    assert body["validation_requirements"]["safety"].startswith("This reference is not a safety alarm")
+    assert all("do_not_conclude" in item for item in body["candidate_hypotheses"])
+
+
+def test_signature_library_can_be_filtered_by_compressor_family(tmp_path):
+    client = TestClient(create_app(tmp_path))
+    response = client.get("/api/v1/signature-library?family_id=reciprocating")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["family"]["family_id"] == "reciprocating"
+    assert "low_frequency_pulsation" in [item["id"] for item in body["phenomena"]]
+    assert len(body["phenomena"]) < 8
+
+
+def test_signature_library_rejects_unknown_family(tmp_path):
+    client = TestClient(create_app(tmp_path))
+    response = client.get("/api/v1/signature-library?family_id=not-a-compressor")
+    assert response.status_code == 404

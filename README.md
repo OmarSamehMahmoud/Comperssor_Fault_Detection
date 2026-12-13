@@ -188,3 +188,12 @@ Manifest validation checks required metadata, supported family IDs, explicit lic
 ### Context-matched healthy acoustic signatures
 
 For signature comparison (in addition to baseline deviation screening), start from [`examples/healthy_signature_manifest.template.json`](examples/healthy_signature_manifest.template.json). Replace every audio path and pseudonymous machine/session ID with verified recordings. Keep compressor family and operating condition consistent, and record the same microphone type/position/distance plus measured RPM and numeric load percentage on every recording. The WAV sample rate is read from the audio files. Train with the same `compressor-ai train-baseline` command shown above. The live dashboard will compare against the healthy feature envelope only when the live asset profile and current RPM/load values match the recorded context; otherwise it reports why comparison is unavailable.
+
+
+## Compressor acoustic signature reference library
+
+The platform exposes `GET /api/v1/signature-library` and the family-filtered form `GET /api/v1/signature-library?family_id=reciprocating`. The dashboard's Signature Library groups descriptive observations, possible physical mechanisms, required machine metadata, independent corroboration, and explicit limitations.
+
+The library deliberately does **not** map a single feature to a fault label. Bearing, valve/process, rotor interaction, flow/leakage, looseness, and electrical/drive items are candidate hypotheses only. Geometry-specific frequencies require verified OEM/bearing data and measured speed. The current RPM harmonic profile is not tachometer-based order tracking. Unknown or context-mismatched sounds must remain unknown or inconclusive.
+
+Catalog entries are engineering hypotheses, not field-validated diagnostic rules. Do not use this library for protective trips, safety decisions, or maintenance release decisions.

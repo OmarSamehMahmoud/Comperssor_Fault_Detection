@@ -1,0 +1,636 @@
+{
+  "schema_version": "1.0.0",
+  "title": "Compressor Acoustic Signature Reference",
+  "status": "research_hypotheses_not_validated_diagnostics",
+  "purpose": "Mechanism-aware interpretation guide for measured acoustic descriptors. Entries are candidate physical explanations, not deterministic fault labels or alarm thresholds.",
+  "interpretation_rules": [
+    "Never map a single acoustic peak or descriptor directly to a named fault.",
+    "Compare only recordings with matched compressor family, operating condition, speed, load, microphone, position, distance, and sample rate where relevant.",
+    "Use measured shaft speed and machine geometry before interpreting order-related components.",
+    "A candidate requires repeatability and independent corroborating evidence; otherwise retain unknown_or_inconclusive.",
+    "Catalog inclusion does not imply dataset coverage, model training, or field validation."
+  ],
+  "phenomena": [
+    {
+      "id": "shaft_order_harmonics",
+      "label": "Shaft-order harmonic family",
+      "descriptors": [
+        "harmonic_analysis",
+        "spectral_peaks",
+        "order_profile"
+      ],
+      "what_it_means": "Energy near integer multiples of shaft rotational frequency. The current implementation uses average RPM and an FFT; it is not angle-resampled order tracking.",
+      "possible_mechanisms": [
+        "periodic mechanical excitation",
+        "rotating-element interaction",
+        "reciprocating cycle or process pulsation",
+        "drive or coupling excitation"
+      ],
+      "required_context": [
+        "measured RPM synchronized to audio",
+        "stable or recorded speed over the audio window",
+        "drive arrangement and gear ratio",
+        "machine construction and stage count"
+      ],
+      "corroboration": [
+        "tachometer or encoder order tracking",
+        "simultaneous vibration measurement",
+        "pressure pulsation measurement where process-related"
+      ],
+      "limitations": [
+        "A harmonic family is not unique to a fault.",
+        "Speed variation smears peaks and can create misleading order estimates."
+      ]
+    },
+    {
+      "id": "blade_or_lobe_passing",
+      "label": "Blade / vane / lobe passing components",
+      "descriptors": [
+        "harmonic_analysis",
+        "spectral_peaks",
+        "envelope_spectrum"
+      ],
+      "what_it_means": "A periodic component may be related to repeated blade, vane, tooth, or lobe interaction when the relevant count and shaft speed are known.",
+      "possible_mechanisms": [
+        "rotor-stator interaction in dynamic machines",
+        "lobe interaction in Roots-type machines",
+        "vane passage in rotary-vane machines",
+        "manufacturer-specific rotor interaction in screw compressors"
+      ],
+      "required_context": [
+        "measured shaft RPM",
+        "verified blade, vane, lobe, or rotor geometry count",
+        "gear ratio and stage configuration",
+        "OEM design data"
+      ],
+      "corroboration": [
+        "tachometer-synchronized order analysis",
+        "vibration at bearing or casing locations",
+        "process pressure or flow pulsation"
+      ],
+      "limitations": [
+        "Do not infer blade or lobe count from a peak alone.",
+        "Screw compressor rotor profiles and timing gears are design-specific."
+      ]
+    },
+    {
+      "id": "amplitude_modulation",
+      "label": "Amplitude modulation / envelope peaks",
+      "descriptors": [
+        "envelope_spectrum",
+        "spectral_kurtosis"
+      ],
+      "what_it_means": "The amplitude of a selected high-frequency carrier band varies periodically. Modulation frequency may be associated with rotating or reciprocating activity, impacts, or process cycling.",
+      "possible_mechanisms": [
+        "periodic load or pressure pulsation",
+        "repetitive contact or impact excitation",
+        "rotating-component modulation",
+        "external cyclic noise"
+      ],
+      "required_context": [
+        "carrier band and sample rate",
+        "measured RPM or cycle rate",
+        "microphone and mounting repeatability",
+        "load and process state"
+      ],
+      "corroboration": [
+        "repeat recordings under matched conditions",
+        "vibration envelope analysis",
+        "pressure pulsation or process instrumentation"
+      ],
+      "limitations": [
+        "The default carrier band is a generic analysis choice, not a universal bearing band.",
+        "Envelope peaks are not bearing fault frequencies without bearing geometry and independent validation."
+      ]
+    },
+    {
+      "id": "impulsive_broadband_energy",
+      "label": "Impulsive / non-Gaussian spectral energy",
+      "descriptors": [
+        "spectral_kurtosis",
+        "crest_factor",
+        "short_time_rms"
+      ],
+      "what_it_means": "Some frequency bins show intermittent or impulsive energy relative to the rest of the analyzed window.",
+      "possible_mechanisms": [
+        "mechanical impacts or intermittent contact",
+        "valve or flow events",
+        "loose guards or external rattling",
+        "electrical or environmental transients"
+      ],
+      "required_context": [
+        "repeated windows and baseline distribution",
+        "machine state and load",
+        "sensor mounting and background-noise check",
+        "frequency band and time localization"
+      ],
+      "corroboration": [
+        "time-synchronized vibration",
+        "inspection of mounting and guards",
+        "process pressure and valve-state evidence"
+      ],
+      "limitations": [
+        "High kurtosis is sensitive to isolated noise and does not identify the source.",
+        "A single click, handling noise, or microphone artifact can dominate the statistic."
+      ]
+    },
+    {
+      "id": "broadband_turbulent_noise",
+      "label": "Broadband / high-frequency noise",
+      "descriptors": [
+        "spectral_flatness",
+        "band_energy_ratios",
+        "spectral_rolloff"
+      ],
+      "what_it_means": "Energy is spread over a wider frequency range rather than concentrated in a few stable tones.",
+      "possible_mechanisms": [
+        "turbulent gas or liquid flow",
+        "leakage jet or restriction",
+        "friction or surface interaction",
+        "airflow, fan, or environmental noise"
+      ],
+      "required_context": [
+        "compressor process medium and pressure state",
+        "microphone distance and orientation",
+        "background recording with machine off where safe",
+        "matched healthy baseline"
+      ],
+      "corroboration": [
+        "ultrasonic leak detector",
+        "pressure and flow measurements",
+        "local inspection and vibration comparison"
+      ],
+      "limitations": [
+        "Broadband energy cannot distinguish leakage from turbulence, friction, or background noise by itself."
+      ]
+    },
+    {
+      "id": "low_frequency_pulsation",
+      "label": "Low-frequency periodic pulsation",
+      "descriptors": [
+        "band_energy_ratios",
+        "spectral_peaks",
+        "shaft_order_harmonics"
+      ],
+      "what_it_means": "Low-frequency energy may reflect machine-cycle or process pulsation, structural response, or external vibration.",
+      "possible_mechanisms": [
+        "reciprocating compression cycle",
+        "suction or discharge pressure pulsation",
+        "rotating-machine unbalance or structural response",
+        "foundation or piping resonance"
+      ],
+      "required_context": [
+        "RPM and cycle/stroke configuration",
+        "stage and cylinder count where applicable",
+        "pressure and load condition",
+        "mounting, foundation, and piping context"
+      ],
+      "corroboration": [
+        "pressure transducers at suction/discharge",
+        "tachometer and vibration phase",
+        "structural inspection"
+      ],
+      "limitations": [
+        "Do not infer cylinder count, valve state, or unbalance from a low-frequency peak alone."
+      ]
+    },
+    {
+      "id": "electrical_tonal_components",
+      "label": "Electrical / drive-related tonal components",
+      "descriptors": [
+        "spectral_peaks",
+        "harmonic_analysis",
+        "band_energy_ratios"
+      ],
+      "what_it_means": "Stable tonal components may be related to motor supply, electromagnetic forces, inverter switching, or drive train behavior.",
+      "possible_mechanisms": [
+        "motor electromagnetic excitation",
+        "variable-frequency-drive switching or modulation",
+        "mechanical transmission of electrical excitation"
+      ],
+      "required_context": [
+        "motor pole count and rated speed",
+        "supply frequency and VFD operating frequency",
+        "motor and drive model",
+        "measured RPM and electrical operating state"
+      ],
+      "corroboration": [
+        "motor current signature analysis",
+        "voltage and drive telemetry",
+        "simultaneous vibration"
+      ],
+      "limitations": [
+        "Acoustic frequency alone cannot separate electrical excitation from mechanical tones.",
+        "Do not assign a winding, rotor-bar, or electrical fault label from audio alone."
+      ]
+    },
+    {
+      "id": "operating_state_change",
+      "label": "Operating-state / acquisition change",
+      "descriptors": [
+        "baseline_deviation",
+        "spectral_profile",
+        "temporal_context"
+      ],
+      "what_it_means": "A feature shift may be explained by speed, load, pressure, temperature, control state, sensor placement, or background changes rather than degradation.",
+      "possible_mechanisms": [
+        "RPM or load transition",
+        "unloading or capacity control",
+        "temperature or process-medium change",
+        "microphone movement or gain change"
+      ],
+      "required_context": [
+        "RPM, load, pressure, temperature, and control state",
+        "microphone position, distance, gain, and sample rate",
+        "timestamp and operating event log"
+      ],
+      "corroboration": [
+        "repeat capture after stable operating state",
+        "matched-condition baseline",
+        "sensor and machine-state audit"
+      ],
+      "limitations": [
+        "A context mismatch should be reported as inconclusive, not as a fault."
+      ]
+    }
+  ],
+  "family_guidance": [
+    {
+      "family_id": "reciprocating",
+      "label": "Reciprocating / piston",
+      "mechanism_focus": [
+        "crankshaft and stroke-synchronous activity",
+        "suction/discharge valve and pressure pulsation",
+        "cylinder and stage-specific cycle behavior"
+      ],
+      "priority_phenomena": [
+        "shaft_order_harmonics",
+        "low_frequency_pulsation",
+        "impulsive_broadband_energy",
+        "amplitude_modulation"
+      ],
+      "must_capture": [
+        "RPM",
+        "cylinder count and arrangement",
+        "stroke/cycle configuration",
+        "stage and unload/control state",
+        "suction/discharge pressure"
+      ]
+    },
+    {
+      "family_id": "rotary_screw",
+      "label": "Rotary screw",
+      "mechanism_focus": [
+        "male/female rotor interaction",
+        "timing gears where fitted",
+        "oil-injected or oil-free construction differences",
+        "capacity-control state"
+      ],
+      "priority_phenomena": [
+        "shaft_order_harmonics",
+        "blade_or_lobe_passing",
+        "amplitude_modulation",
+        "broadband_turbulent_noise"
+      ],
+      "must_capture": [
+        "RPM",
+        "rotor profile/lobe geometry from OEM data",
+        "oil-injected or oil-free",
+        "drive and gear ratio",
+        "load and control state"
+      ]
+    },
+    {
+      "family_id": "rotary_vane",
+      "label": "Rotary vane",
+      "mechanism_focus": [
+        "vane passage and sliding contact",
+        "rotor/stator interaction",
+        "lubrication and process-medium dependence"
+      ],
+      "priority_phenomena": [
+        "shaft_order_harmonics",
+        "blade_or_lobe_passing",
+        "amplitude_modulation",
+        "impulsive_broadband_energy"
+      ],
+      "must_capture": [
+        "RPM",
+        "verified vane count",
+        "lubrication design",
+        "pressure and load"
+      ]
+    },
+    {
+      "family_id": "scroll",
+      "label": "Scroll",
+      "mechanism_focus": [
+        "orbiting scroll motion",
+        "drive and motor excitation",
+        "model-specific compression cycle"
+      ],
+      "priority_phenomena": [
+        "shaft_order_harmonics",
+        "amplitude_modulation",
+        "electrical_tonal_components",
+        "operating_state_change"
+      ],
+      "must_capture": [
+        "RPM or inverter frequency",
+        "scroll model and drive type",
+        "capacity/inverter state",
+        "refrigerant/process condition"
+      ]
+    },
+    {
+      "family_id": "centrifugal",
+      "label": "Centrifugal",
+      "mechanism_focus": [
+        "impeller and diffuser interaction",
+        "rotor/stator aerodynamic interaction",
+        "surge and flow operating region"
+      ],
+      "priority_phenomena": [
+        "shaft_order_harmonics",
+        "blade_or_lobe_passing",
+        "broadband_turbulent_noise",
+        "low_frequency_pulsation"
+      ],
+      "must_capture": [
+        "RPM",
+        "impeller blade count and stage",
+        "flow and pressure",
+        "surge-control state"
+      ]
+    },
+    {
+      "family_id": "axial",
+      "label": "Axial",
+      "mechanism_focus": [
+        "rotor/stator blade-row interaction",
+        "aerodynamic operating condition",
+        "multiple stage interactions"
+      ],
+      "priority_phenomena": [
+        "shaft_order_harmonics",
+        "blade_or_lobe_passing",
+        "broadband_turbulent_noise",
+        "low_frequency_pulsation"
+      ],
+      "must_capture": [
+        "RPM",
+        "rotor/stator blade counts",
+        "stage configuration",
+        "flow and pressure"
+      ]
+    },
+    {
+      "family_id": "diaphragm",
+      "label": "Diaphragm",
+      "mechanism_focus": [
+        "diaphragm stroke and drive mechanism",
+        "process pulsation",
+        "valve and pressure-cycle behavior"
+      ],
+      "priority_phenomena": [
+        "low_frequency_pulsation",
+        "shaft_order_harmonics",
+        "impulsive_broadband_energy",
+        "amplitude_modulation"
+      ],
+      "must_capture": [
+        "stroke/cycle rate",
+        "drive mechanism",
+        "stage and pressure",
+        "diaphragm design/material"
+      ]
+    },
+    {
+      "family_id": "liquid_ring",
+      "label": "Liquid ring",
+      "mechanism_focus": [
+        "liquid-ring pocket formation",
+        "vane/pocket passage",
+        "liquid temperature and seal-liquid condition"
+      ],
+      "priority_phenomena": [
+        "shaft_order_harmonics",
+        "blade_or_lobe_passing",
+        "broadband_turbulent_noise",
+        "operating_state_change"
+      ],
+      "must_capture": [
+        "RPM",
+        "verified impeller/vane geometry",
+        "seal-liquid temperature and flow",
+        "suction pressure and process medium"
+      ]
+    },
+    {
+      "family_id": "roots_blower",
+      "label": "Roots / lobe",
+      "mechanism_focus": [
+        "lobe passage and timing",
+        "clearance and process pulsation",
+        "gear and bearing transmission"
+      ],
+      "priority_phenomena": [
+        "shaft_order_harmonics",
+        "blade_or_lobe_passing",
+        "amplitude_modulation",
+        "low_frequency_pulsation"
+      ],
+      "must_capture": [
+        "RPM",
+        "verified lobe count and rotor geometry",
+        "timing/gear ratio",
+        "pressure differential and load"
+      ]
+    },
+    {
+      "family_id": "other_dynamic",
+      "label": "Other dynamic",
+      "mechanism_focus": [
+        "OEM-specific rotor and stator interaction",
+        "aerodynamic and structural response"
+      ],
+      "priority_phenomena": [
+        "shaft_order_harmonics",
+        "blade_or_lobe_passing",
+        "broadband_turbulent_noise"
+      ],
+      "must_capture": [
+        "OEM machine type",
+        "RPM",
+        "rotor/stator geometry",
+        "flow and pressure"
+      ]
+    },
+    {
+      "family_id": "other_positive_displacement",
+      "label": "Other positive displacement",
+      "mechanism_focus": [
+        "OEM-specific displacement cycle",
+        "valve, rotor, vane, or diaphragm interactions"
+      ],
+      "priority_phenomena": [
+        "shaft_order_harmonics",
+        "low_frequency_pulsation",
+        "amplitude_modulation"
+      ],
+      "must_capture": [
+        "exact construction",
+        "cycle/rotor geometry",
+        "RPM or stroke rate",
+        "pressure and load"
+      ]
+    },
+    {
+      "family_id": "unclassified",
+      "label": "Unclassified",
+      "mechanism_focus": [
+        "No mechanism assumptions until machine construction is identified"
+      ],
+      "priority_phenomena": [
+        "operating_state_change",
+        "impulsive_broadband_energy",
+        "broadband_turbulent_noise"
+      ],
+      "must_capture": [
+        "machine nameplate or OEM model",
+        "photos or mechanical description",
+        "drive type and RPM",
+        "microphone and operating context"
+      ]
+    }
+  ],
+  "candidate_hypotheses": [
+    {
+      "id": "bearing_impact_candidate",
+      "label": "Rolling-element bearing impact candidate",
+      "supporting_observations": [
+        "repeatable envelope modulation or impulsive energy",
+        "frequency family consistent with verified bearing geometry and measured speed"
+      ],
+      "required_geometry": [
+        "bearing manufacturer and part number",
+        "rolling-element count",
+        "rolling-element diameter",
+        "pitch diameter",
+        "contact angle"
+      ],
+      "independent_evidence": [
+        "bearing-housing vibration/envelope measurement",
+        "temperature or lubrication inspection",
+        "repeatability under matched load"
+      ],
+      "do_not_conclude": "Envelope peaks alone do not establish a bearing defect. Do not infer BPFO/BPFI/BSF/FTF without verified geometry and speed."
+    },
+    {
+      "id": "valve_or_process_pulsation_candidate",
+      "label": "Valve / process pulsation candidate",
+      "supporting_observations": [
+        "repeatable cycle-synchronous low-frequency or impulsive content",
+        "association with reciprocating cycle or process state"
+      ],
+      "required_geometry": [
+        "compressor mechanism and cylinder/stage configuration",
+        "valve design and cycle rate"
+      ],
+      "independent_evidence": [
+        "suction/discharge pressure waveform",
+        "valve inspection or OEM diagnostic procedure",
+        "synchronized crank/shaft reference"
+      ],
+      "do_not_conclude": "A transient or periodic sound is not proof of a damaged valve."
+    },
+    {
+      "id": "rotor_interaction_candidate",
+      "label": "Rotor / lobe interaction candidate",
+      "supporting_observations": [
+        "repeatable order-related family consistent with verified rotor geometry"
+      ],
+      "required_geometry": [
+        "OEM rotor/lobe profile",
+        "rotor speed and gear ratio",
+        "stage configuration"
+      ],
+      "independent_evidence": [
+        "tachometer-synchronized vibration",
+        "OEM clearances/timing inspection",
+        "process pressure/flow data"
+      ],
+      "do_not_conclude": "Do not assign tooth, lobe, or rotor damage from a harmonic peak without design-specific evidence."
+    },
+    {
+      "id": "flow_or_leakage_candidate",
+      "label": "Flow turbulence / leakage candidate",
+      "supporting_observations": [
+        "repeatable broadband or high-frequency energy change localized to a known flow path"
+      ],
+      "required_geometry": [
+        "process medium and pressure state",
+        "flow path and microphone location"
+      ],
+      "independent_evidence": [
+        "ultrasonic leak survey",
+        "pressure/flow test",
+        "safe local inspection"
+      ],
+      "do_not_conclude": "Broadband noise alone cannot distinguish leakage from normal turbulence, friction, or background noise."
+    },
+    {
+      "id": "mechanical_looseness_candidate",
+      "label": "Mechanical looseness / intermittent contact candidate",
+      "supporting_observations": [
+        "repeatable impulsive events or non-Gaussian spectral energy"
+      ],
+      "required_geometry": [
+        "mounting and guard configuration",
+        "sensor mounting and location"
+      ],
+      "independent_evidence": [
+        "visual/mechanical inspection",
+        "simultaneous vibration and phase",
+        "repeat test after excluding external impacts"
+      ],
+      "do_not_conclude": "High kurtosis may be caused by handling noise, microphone artifacts, or unrelated impacts."
+    },
+    {
+      "id": "electrical_drive_candidate",
+      "label": "Electrical / drive excitation candidate",
+      "supporting_observations": [
+        "stable tonal components that track electrical or VFD operating state"
+      ],
+      "required_geometry": [
+        "motor pole count and motor/drive model",
+        "supply and inverter frequency",
+        "measured RPM"
+      ],
+      "independent_evidence": [
+        "motor current and voltage measurements",
+        "VFD telemetry",
+        "simultaneous vibration"
+      ],
+      "do_not_conclude": "Acoustic tones alone do not identify winding, rotor-bar, or inverter faults."
+    }
+  ],
+  "validation_requirements": {
+    "minimum_evidence_policy": "Candidate hypotheses remain research-only until confirmed on machine/session-disjoint data and independently corroborated.",
+    "dataset_requirements": [
+      "known compressor family and exact construction",
+      "machine and session IDs separated across train/validation/test",
+      "healthy and fault labels supported by maintenance or seeded-fault ground truth",
+      "RPM/load/process state and microphone metadata",
+      "license and source provenance"
+    ],
+    "evaluation_requirements": [
+      "per-family and per-condition sensitivity and false-alarm rate",
+      "precision/recall with confidence intervals",
+      "unknown/OOD rejection performance",
+      "machine/session-disjoint holdout",
+      "repeatability across microphones and sites"
+    ],
+    "safety": "This reference is not a safety alarm, protection system, or substitute for OEM maintenance procedures."
+  }
+}
