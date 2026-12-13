@@ -68,7 +68,7 @@ def calculate_frequency_signatures(
             "id": "element_passing",
             "frequency_hz": passing_element_count * shaft_hz,
             "formula": "element_count × shaft_hz",
-            "source": "verified_blade_vane_lobe_or_piston_count_and_measured_rpm",
+            "source": "verified_rotating_blade_vane_lobe_or_impeller_count_and_measured_rpm",
             "status": "theoretical_reference",
         })
 
