@@ -479,11 +479,22 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
                 "UPDATE live_sessions SET chunk_count = ? WHERE id = ?", (sequence, session_id)
             )
             connection.commit()
+            stored = connection.execute(
+                """SELECT sequence, rpm, load_percent, decision_json FROM live_samples
+                   WHERE session_id = ? ORDER BY sequence""", (session_id,)
+            ).fetchall()
+        temporal_summary = summarize_temporal_samples([
+            {"sequence": item["sequence"], "rpm": item["rpm"],
+             "load_percent": item["load_percent"],
+             "decision": json.loads(item["decision_json"])}
+            for item in stored
+        ])
         return {
             "chunk_id": chunk_id, "session_id": session_id, "sequence": sequence,
             "created_at": now, "duration_seconds": duration,
             "rpm": rpm, "load_percent": load_percent,
             "quality": quality.to_dict(), "decision": decision,
+            "temporal_summary": temporal_summary,
         }
 
     @app.post("/api/v1/live-sessions/{session_id}/stop")
