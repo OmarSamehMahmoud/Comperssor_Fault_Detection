@@ -93,11 +93,23 @@ type LiveSession = {
   chunk_count: number;
   started_at: string;
 };
+type TemporalSummary = {
+  state: string;
+  flagged_chunk_ratio: number;
+  consecutive_flagged_chunks: number;
+  score_slope_per_chunk: number;
+  latest_score: number | null;
+  observed_chunks: number;
+  interpretation: string;
+};
 type LiveChunk = {
   chunk_id: string;
   sequence: number;
   created_at: string;
   duration_seconds: number;
+  rpm?: number | null;
+  load_percent?: number | null;
+  temporal_summary?: TemporalSummary;
   quality: { status?: string; rms?: number };
   decision: {
     status: string;
@@ -161,6 +173,8 @@ function App() {
   const [liveError, setLiveError] = useState("");
   const [liveMicActive, setLiveMicActive] = useState(false);
   const [liveCondition, setLiveCondition] = useState("steady");
+  const [liveRpm, setLiveRpm] = useState("");
+  const [liveLoad, setLiveLoad] = useState("");
   const audioContextRef = useRef<AudioContext | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const processorRef = useRef<ScriptProcessorNode | null>(null);
@@ -328,9 +342,11 @@ function App() {
   }
 
 
-  async function uploadLiveChunk(sessionId: string, samples: Float32Array, sampleRate: number) {
+  async function uploadLiveChunk(sessionId: string, samples: Float32Array, sampleRate: number, rpm: string, load: string) {
     const form = new FormData();
     form.append("file", encodeWav(samples, sampleRate), `live-${Date.now()}.wav`);
+    if (rpm.trim()) form.append("rpm", rpm);
+    if (load.trim()) form.append("load_percent", load);
     const response = await fetch(`/api/v1/live-sessions/${sessionId}/chunks`, { method: "POST", body: form });
     const data = await response.json();
     if (!response.ok) {
@@ -406,7 +422,7 @@ function App() {
           sampleBuffersRef.current = []; sampleCountRef.current = 0;
           const chunk = merged.slice(0, target);
           uploadQueueRef.current = uploadQueueRef.current
-            .then(() => uploadLiveChunk(session.id, chunk, context.sampleRate))
+            .then(() => uploadLiveChunk(session.id, chunk, context.sampleRate, liveRpm, liveLoad))
             .catch((cause: unknown) => setLiveError(cause instanceof Error ? cause.message : "Live chunk upload failed."));
         }
       };
@@ -647,6 +663,8 @@ function App() {
               <option value="">Select model</option>{models.filter((model) => model.compressor_family === assets.find((asset) => asset.id === selectedAssetId)?.compressor_family && ["research_unvalidated", "eligible_for_review"].includes(model.status)).map((model) => <option key={model.id} value={model.id}>{model.operating_condition} · {model.status.replaceAll("_", " ")}</option>)}
             </select></label>
             <label>Operating condition<input value={liveCondition} onChange={(event) => setLiveCondition(event.target.value)} disabled={liveMicActive} placeholder="steady" /></label>
+            <label>Measured RPM (optional)<input type="number" min="1" max="200000" value={liveRpm} onChange={(event) => setLiveRpm(event.target.value)} disabled={liveMicActive} placeholder="e.g. 1800" /></label>
+            <label>Load % (optional)<input type="number" min="0" max="100" value={liveLoad} onChange={(event) => setLiveLoad(event.target.value)} disabled={liveMicActive} placeholder="0–100" /></label>
             <div className="live-buttons">
               {!liveMicActive ? <button className="primary-button" disabled={liveBusy || !selectedAssetId || !selectedModelId} onClick={() => void startLiveMonitoring()}>{liveBusy ? "Starting…" : "Start microphone"}</button> :
                 <button className="danger-button" disabled={liveBusy} onClick={() => void stopLiveMonitoring()}>{liveBusy ? "Stopping…" : "Stop monitoring"}</button>}
@@ -654,6 +672,17 @@ function App() {
           </div>
           {liveError && <div className="live-error" role="alert">{liveError}</div>}
           {liveSession && <div className="live-session-meta"><span>Session <strong>{liveSession.id.slice(0, 8)}…</strong></span><span>Sample rate <strong>{(liveSession.sample_rate / 1000).toFixed(1)} kHz</strong></span><span>Chunks processed <strong>{liveSession.chunk_count}</strong></span><span>State <strong>{liveSession.status}</strong></span></div>}
+          {liveChunks[0]?.temporal_summary && <div className="live-temporal-summary">
+            <span className="eyebrow">ROLLING TEMPORAL SCREEN</span>
+            <strong>{liveChunks[0].temporal_summary.state.replaceAll("_", " ")}</strong>
+            <div className="live-session-meta">
+              <span>Flagged windows <strong>{(liveChunks[0].temporal_summary.flagged_chunk_ratio * 100).toFixed(0)}%</strong></span>
+              <span>Consecutive <strong>{liveChunks[0].temporal_summary.consecutive_flagged_chunks}</strong></span>
+              <span>Latest score <strong>{liveChunks[0].temporal_summary.latest_score?.toFixed(2) ?? "—"}</strong></span>
+              <span>Score trend <strong>{liveChunks[0].temporal_summary.score_slope_per_chunk.toFixed(3)} / chunk</strong></span>
+            </div>
+            <p>{liveChunks[0].temporal_summary.interpretation}</p>
+          </div>}
           <div className="live-chunk-list">
             <div className="live-chunk-heading"><strong>Recent live windows</strong><span>{liveChunks.length} shown</span></div>
             {liveChunks.length === 0 ? <div className="history-empty">Start microphone monitoring to see rolling acoustic screening results.</div> :
