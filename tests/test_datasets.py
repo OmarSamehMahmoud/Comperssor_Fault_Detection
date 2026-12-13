@@ -115,3 +115,37 @@ def test_assign_group_splits_rejects_bad_ratios():
     records = [make_record(str(i), f"machine-{i}") for i in range(3)]
     with pytest.raises(ValueError, match="sum to 1"):
         assign_group_splits(records, ratios={"train": 0.8, "validation": 0.1, "test": 0.2})
+
+
+
+def test_load_manifest_can_verify_file_and_checksum(tmp_path):
+    audio_root = tmp_path / "audio"
+    audio_root.mkdir()
+    audio_path = audio_root / "sample-1.wav"
+    sf.write(audio_path, np.zeros(400), 8000)
+    record = make_record(sha256=sha256_file(audio_path))
+    manifest_path = tmp_path / "manifest.json"
+    save_manifest([record], manifest_path)
+
+    loaded = load_manifest(manifest_path, dataset_root=tmp_path, verify_files=True)
+    assert loaded[0]["sha256"] == record["sha256"]
+
+
+def test_load_manifest_rejects_checksum_mismatch(tmp_path):
+    audio_root = tmp_path / "audio"
+    audio_root.mkdir()
+    sf.write(audio_root / "sample-1.wav", np.zeros(400), 8000)
+    record = make_record(sha256="0" * 64)
+    manifest_path = tmp_path / "manifest.json"
+    save_manifest([record], manifest_path)
+
+    with pytest.raises(ValueError, match="SHA-256 mismatch"):
+        load_manifest(manifest_path, dataset_root=tmp_path, verify_files=True)
+
+
+def test_load_manifest_requires_root_when_verifying_files(tmp_path):
+    manifest_path = tmp_path / "manifest.json"
+    save_manifest([make_record()], manifest_path)
+
+    with pytest.raises(ValueError, match="dataset_root is required"):
+        load_manifest(manifest_path, verify_files=True)
