@@ -20,6 +20,9 @@ from pydantic import BaseModel, Field
 
 from compressor_ai.audio import frame_audio, validate_audio
 from compressor_ai.features import extract_features
+from compressor_ai.quality import assess_audio_quality
+from compressor_ai.registry import get_model
+from compressor_ai.training import score_audio
 
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 MAX_DURATION_SECONDS = 60.0
@@ -299,6 +302,83 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
                 "message": (
                     "Acoustic features calculated. No validated family-specific "
                     "anomaly or fault model is configured."
+                ),
+            },
+        }
+
+    @app.post("/api/v1/audio/score")
+    async def score_audio_against_baseline(
+        file: UploadFile = File(...),  # noqa: B008
+        model_id: str = Form(...),
+        compressor_family: str = Form(...),
+        operating_condition: str = Form(...),
+    ) -> dict[str, Any]:
+        """Score a recording against an explicitly registered research baseline."""
+        family = compressor_family.strip().lower()
+        condition = operating_condition.strip().lower()
+        if family not in _family_catalog():
+            raise HTTPException(status_code=422, detail="Unknown compressor_family")
+        suffix = Path(file.filename or "").suffix.lower()
+        if suffix not in ALLOWED_SUFFIXES:
+            raise HTTPException(status_code=415, detail="Unsupported audio extension")
+        payload = await file.read(MAX_UPLOAD_BYTES + 1)
+        if len(payload) > MAX_UPLOAD_BYTES:
+            raise HTTPException(status_code=413, detail="Audio upload exceeds 25 MiB")
+        if not payload:
+            raise HTTPException(status_code=400, detail="Uploaded audio is empty")
+        try:
+            samples, sample_rate = sf.read(
+                io.BytesIO(payload), dtype="float64", always_2d=False
+            )
+            mono = validate_audio(samples, int(sample_rate))
+            quality = assess_audio_quality(mono, int(sample_rate))
+        except (RuntimeError, ValueError, OSError) as exc:
+            raise HTTPException(status_code=400, detail=f"Invalid audio file: {exc}") from exc
+        if mono.size / int(sample_rate) > MAX_DURATION_SECONDS:
+            raise HTTPException(status_code=413, detail="Audio duration exceeds 60 seconds")
+        if quality.status == "reject":
+            return {
+                "status": "insufficient_audio_quality",
+                "quality": quality.to_dict(),
+                "anomaly_candidate": None,
+                "fault_diagnosis": None,
+                "message": "Recording failed the audio-quality gate; no model score was produced.",
+            }
+
+        try:
+            model = get_model(root / "model_registry.sqlite3", model_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Registered model not found") from exc
+        if model["compressor_family"] != family:
+            raise HTTPException(status_code=422, detail="Model compressor family mismatch")
+        if model["operating_condition"] != condition:
+            raise HTTPException(status_code=422, detail="Model operating condition mismatch")
+        if model["status"] not in {"research_unvalidated", "eligible_for_review"}:
+            raise HTTPException(status_code=409, detail="Model is not eligible for research screening")
+        artifact_path = Path(model["artifact_path"])
+        if not artifact_path.is_file():
+            raise HTTPException(status_code=409, detail="Registered model artifact is unavailable")
+
+        temporary_path = audio_dir / (".score-" + str(uuid.uuid4()) + suffix)
+        try:
+            temporary_path.write_bytes(payload)
+            result = score_audio(temporary_path, artifact_path)
+        except (ValueError, OSError, KeyError) as exc:
+            raise HTTPException(status_code=422, detail=f"Unable to score recording: {exc}") from exc
+        finally:
+            temporary_path.unlink(missing_ok=True)
+
+        return {
+            "model_id": model_id,
+            "model_status": model["status"],
+            "quality": quality.to_dict(),
+            "decision": {
+                **result,
+                "status": "research_screening_only",
+                "fault_diagnosis": None,
+                "message": (
+                    "Acoustic deviation candidate only. This result is not a validated "
+                    "fault diagnosis or production alarm."
                 ),
             },
         }
