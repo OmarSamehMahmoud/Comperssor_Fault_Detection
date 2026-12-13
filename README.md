@@ -43,6 +43,8 @@ This first implementation is a transparent signal-processing baseline. It is not
 │   ├── test_audio.py
 │   ├── test_features.py
 │   └── test_anomaly.py
+├── schemas/dataset_manifest.schema.json
+├── examples/dataset_manifest.template.json
 ├── pyproject.toml
 └── README.md
 ```
@@ -72,6 +74,19 @@ pytest
 - Do not call a fault diagnosis confirmed based on audio alone unless the label is supported by inspection or independent measurements.
 
 See [Architecture](docs/ARCHITECTURE.md), [Dataset Policy](docs/DATASET_POLICY.md), and [Roadmap](docs/ROADMAP.md).
+
+## Dataset Manager
+
+The first dataset-management tools are available after installation:
+
+```bash
+compressor-dataset inspect ./data/my_dataset --output ./reports/inspection.json
+compressor-dataset split ./data/manifest.json --output ./data/manifest.split.json --seed 42
+```
+
+Inspection reports audio duration, sample-rate/channel distributions, and unreadable files. Manifest records preserve provenance, compressor family, pseudonymized machine/session IDs, condition labels, license, and optional checksums. The splitter keeps all recordings from one physical machine together and requires at least three machine groups. See [Dataset Policy](docs/DATASET_POLICY.md) and the [manifest template](examples/dataset_manifest.template.json).
+
+This tooling organizes and audits data; it does not certify labels, validate dataset licenses, or prove model performance.
 
 ## Development and quality gates
 
