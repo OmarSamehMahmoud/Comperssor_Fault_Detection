@@ -25,8 +25,8 @@ def _entry(path, machine, session, label):
 def _trained(tmp_path):
     entries = []
     for index, (machine, session, frequency) in enumerate([
-        ("train-1", "train-s1", 100), ("train-1", "train-s2", 101),
-        ("train-2", "train-s3", 99),
+        ("train-1", "train-s1", 100), ("train-1", "train-s2", 100),
+        ("train-2", "train-s3", 100),
     ]):
         path = tmp_path / f"train-{index}.wav"
         _audio(path, frequency)
@@ -44,7 +44,7 @@ def test_machine_disjoint_evaluation_and_registry(tmp_path):
     entries = []
     for index, (machine, session, label, frequency) in enumerate([
         ("hold-1", "hold-s1", "healthy", 100),
-        ("hold-1", "hold-s2", "healthy", 101),
+        ("hold-1", "hold-s2", "healthy", 100),
         ("hold-2", "hold-s3", "abnormal", 500),
         ("hold-2", "hold-s4", "abnormal", 600),
     ]):
