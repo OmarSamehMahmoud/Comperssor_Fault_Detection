@@ -39,6 +39,27 @@ type EventItem = {
   created_at: string;
 };
 
+type ScreeningItem = {
+  id: string;
+  created_at: string;
+  asset_id?: string | null;
+  model_id: string;
+  compressor_family: string;
+  operating_condition: string;
+  original_filename: string;
+};
+
+type ScreeningDetail = ScreeningItem & {
+  quality: Record<string, number | string | boolean>;
+  decision: {
+    status: string;
+    message: string;
+    persistence_candidate?: boolean;
+    frame_summary?: Record<string, number>;
+    fault_diagnosis?: string | null;
+  };
+};
+
 const statusLabel: Record<string, string> = {
   open: "Open",
   acknowledged: "Acknowledged",
@@ -49,6 +70,10 @@ const statusLabel: Record<string, string> = {
 function App() {
   const [assets, setAssets] = useState<Asset[]>([]);
   const [events, setEvents] = useState<EventItem[]>([]);
+  const [screenings, setScreenings] = useState<ScreeningItem[]>([]);
+  const [eventFilter, setEventFilter] = useState("all");
+  const [selectedEventId, setSelectedEventId] = useState("");
+  const [selectedScreening, setSelectedScreening] = useState<ScreeningDetail | null>(null);
   const [apiOnline, setApiOnline] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -69,18 +94,23 @@ function App() {
         fetch("/api/v1/health"),
         fetch("/api/v1/assets"),
         fetch("/api/v1/events?limit=100"),
+        fetch("/api/v1/screenings?limit=20"),
       ]);
-      if (!healthResponse.ok || !assetsResponse.ok || !eventsResponse.ok) {
+      const screeningsResponse = await fetch("/api/v1/screenings?limit=20");
+      if (!healthResponse.ok || !assetsResponse.ok || !eventsResponse.ok || !screeningsResponse.ok) {
         throw new Error("The API returned an error. Check that the backend is running.");
       }
       const [health, assetData, eventData] = await Promise.all([
         healthResponse.json(),
         assetsResponse.json(),
         eventsResponse.json(),
+        screeningsResponse.json(),
       ]);
       setApiOnline(health.status === "ok");
       setAssets(assetData.items);
       setEvents(eventData.items);
+      setScreenings(screeningData.items);
+      setSelectedEventId((current) => current || eventData.items[0]?.id || "");
       setSelectedAssetId((current) => current || assetData.items[0]?.id || "");
     } catch (cause) {
       setApiOnline(false);
@@ -93,6 +123,23 @@ function App() {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  useEffect(() => {
+    const selectedEvent = events.find((item) => item.id === selectedEventId);
+    if (!selectedEvent?.source_screening_id) {
+      setSelectedScreening(null);
+      return;
+    }
+    let cancelled = false;
+    fetch("/api/v1/screenings/" + selectedEvent.source_screening_id)
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Could not load screening evidence.");
+        return response.json();
+      })
+      .then((data: ScreeningDetail) => { if (!cancelled) setSelectedScreening(data); })
+      .catch(() => { if (!cancelled) setSelectedScreening(null); });
+    return () => { cancelled = true; };
+  }, [selectedEventId, events]);
 
   useEffect(() => {
     if (!selectedAssetId) {
@@ -267,23 +314,57 @@ function App() {
           </article>
 
           <article className="panel events-panel" id="events">
-            <div className="panel-heading"><div><span className="eyebrow">OPERATOR WORKFLOW</span><h3>Recent events</h3></div><span className="count-badge">{events.length}</span></div>
-            {loading ? <div className="empty-state">Loading event inbox…</div> : events.length === 0 ? (
-              <div className="empty-state"><div className="empty-icon">◉</div><strong>No events recorded</strong><span>New investigation events will appear here.</span></div>
+            <div className="panel-heading">
+              <div><span className="eyebrow">OPERATOR WORKFLOW</span><h3>Alert review center</h3></div>
+              <select className="filter-select" aria-label="Filter events" value={eventFilter} onChange={(event) => setEventFilter(event.target.value)}>
+                <option value="all">All events</option><option value="open">Open</option><option value="acknowledged">Acknowledged</option><option value="investigating">Investigating</option><option value="resolved">Resolved</option>
+              </select>
+            </div>
+            {loading ? <div className="empty-state">Loading event inbox…</div> : events.filter((item) => eventFilter === "all" || item.status === eventFilter).length === 0 ? (
+              <div className="empty-state"><div className="empty-icon">◉</div><strong>No matching events</strong><span>New review candidates will appear here after an eligible acoustic screening.</span></div>
             ) : (
-              <div className="event-list">{events.slice(0, 8).map((item) => (
-                <div className="event-row" key={item.id}>
+              <div className="event-list">{events.filter((item) => eventFilter === "all" || item.status === eventFilter).slice(0, 12).map((item) => (
+                <button type="button" className={`event-row event-selectable ${selectedEventId === item.id ? "event-selected" : ""}`} key={item.id} onClick={() => setSelectedEventId(item.id)}>
                   <div className={`severity-mark ${item.severity}`} />
-                  <div className="event-copy"><strong>{item.title}</strong><p>{item.description || "No additional details"}</p><small>{new Date(item.created_at).toLocaleString()}</small></div>
-                  <div className="event-actions"><span className={`status-tag ${item.status}`}>{statusLabel[item.status] || item.status}</span>
-                    {item.status !== "resolved" && <select aria-label={`Update status for ${item.title}`} value={item.status} onChange={(event) => void changeEventStatus(item, event.target.value)}>
-                      <option value="open">Open</option><option value="acknowledged">Acknowledge</option><option value="investigating">Investigating</option><option value="resolved">Resolve</option>
-                    </select>}
-                  </div>
-                </div>
+                  <div className="event-copy"><strong>{item.title}</strong><p>{item.description || "No additional details"}</p><small>{new Date(item.created_at).toLocaleString()}{item.occurrence_count && item.occurrence_count > 1 ? ` · ${item.occurrence_count} observations` : ""}</small></div>
+                  <div className="event-actions"><span className={`status-tag ${item.status}`}>{statusLabel[item.status] || item.status}</span></div>
+                </button>
               ))}</div>
             )}
+            {events.find((item) => item.id === selectedEventId) && (() => {
+              const item = events.find((candidate) => candidate.id === selectedEventId)!;
+              return <div className="review-detail">
+                <div className="review-detail-heading"><div><span className="eyebrow">SELECTED EVENT</span><strong>{item.title}</strong></div><span className={`status-tag ${item.status}`}>{statusLabel[item.status] || item.status}</span></div>
+                <p>{item.description || "No additional details supplied."}</p>
+                <div className="review-meta"><span>Occurrences <strong>{item.occurrence_count || 1}</strong></span><span>Last seen <strong>{item.last_seen_at ? new Date(item.last_seen_at).toLocaleString() : "—"}</strong></span></div>
+                {item.status !== "resolved" && <div className="review-actions">
+                  {item.status === "open" && <button className="secondary-button" onClick={() => void changeEventStatus(item, "acknowledged")}>Acknowledge</button>}
+                  {item.status !== "investigating" && <button className="secondary-button" onClick={() => void changeEventStatus(item, "investigating")}>Investigate</button>}
+                  <button className="primary-button" onClick={() => void changeEventStatus(item, "resolved")}>Resolve event</button>
+                </div>}
+                {selectedScreening && <div className="evidence-card">
+                  <span className="eyebrow">LINKED SCREENING EVIDENCE</span>
+                  <strong>{selectedScreening.original_filename}</strong>
+                  <small>{selectedScreening.compressor_family.replaceAll("_", " ")} · {selectedScreening.operating_condition} · {new Date(selectedScreening.created_at).toLocaleString()}</small>
+                  <div className="evidence-metrics">
+                    <span>Flagged frames <strong>{selectedScreening.decision.frame_summary?.flagged_frame_count ?? "—"}</strong></span>
+                    <span>Flagged ratio <strong>{selectedScreening.decision.frame_summary?.flagged_frame_ratio !== undefined ? (selectedScreening.decision.frame_summary.flagged_frame_ratio * 100).toFixed(1) + "%" : "—"}</strong></span>
+                    <span>Longest run <strong>{selectedScreening.decision.frame_summary?.longest_consecutive_flagged_frames ?? "—"}</strong></span>
+                  </div>
+                  <p className="analysis-disclaimer">{selectedScreening.decision.message}</p>
+                </div>}
+              </div>;
+            })()}
           </article>
+        </section>
+
+        <section className="panel screening-panel" aria-label="Recent acoustic screenings">
+          <div className="panel-heading"><div><span className="eyebrow">MODEL SCREENING HISTORY</span><h3>Recent acoustic screenings</h3></div><span className="count-badge">{screenings.length} recent</span></div>
+          {screenings.length === 0 ? <div className="empty-state">No baseline screenings recorded yet. Upload a recording to the scoring endpoint after registering an eligible model.</div> : (
+            <div className="table-wrap"><table><thead><tr><th>TIME</th><th>ASSET</th><th>RECORDING</th><th>FAMILY / CONDITION</th><th>MODEL</th></tr></thead><tbody>
+              {screenings.map((item) => <tr key={item.id}><td>{new Date(item.created_at).toLocaleString()}</td><td>{assets.find((asset) => asset.id === item.asset_id)?.name || "Unassigned"}</td><td><strong>{item.original_filename}</strong></td><td>{item.compressor_family.replaceAll("_", " ")} / {item.operating_condition}</td><td><small>{item.model_id.slice(0, 12)}…</small></td></tr>)}
+            </tbody></table></div>
+          )}
         </section>
 
         <section className="analysis-workspace" id="analysis">
