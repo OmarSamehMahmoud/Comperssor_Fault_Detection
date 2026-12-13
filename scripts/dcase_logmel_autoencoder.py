@@ -11,6 +11,7 @@ import soundfile as sf
 
 from compressor_ai.dcase_autoencoder import (
     AETrainingConfig,
+    _torch_components,
     context_windows,
     log_mel_frames,
     reconstruction_score,
@@ -31,7 +32,6 @@ from dcase_air_compressor import (
     roc_auc,
     safe_extract,
 )
-from compressor_ai.dcase_autoencoder import _torch_components
 
 
 def score_recording(path: Path, model: Any) -> float:
@@ -100,8 +100,8 @@ def run_autoencoder(
             "n_mels": 128,
             "context_frames": 5,
             "input_dimensions": 640,
-            "source_training_windows": int(len(domain_windows["source"])),
-            "target_training_windows": int(len(domain_windows["target"])),
+            "source_training_windows": len(domain_windows["source"]),
+            "target_training_windows": len(domain_windows["target"]),
         },
         "training": training,
         "threshold": threshold,
