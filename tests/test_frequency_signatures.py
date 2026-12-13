@@ -1,6 +1,7 @@
-import math
-
 import pytest
+from fastapi.testclient import TestClient
+
+from compressor_ai.api import create_app
 
 from compressor_ai.frequency_signatures import calculate_frequency_signatures
 
@@ -70,3 +71,40 @@ def test_result_explicitly_does_not_claim_peak_detection():
     assert result["status"] == "theoretical_calculation_only"
     assert result["interpretation"]["detected_peaks"] is False
     assert "No universal peak-matching tolerance is applied." in result["limitations"]
+
+
+def test_frequency_calculation_api_returns_theoretical_references(tmp_path):
+    client = TestClient(create_app(tmp_path))
+    response = client.post(
+        "/api/v1/frequency-signatures/calculate",
+        json={
+            "rpm": 1800,
+            "bearing": {
+                "rolling_element_count": 8,
+                "rolling_element_diameter_mm": 10,
+                "pitch_diameter_mm": 50,
+                "contact_angle_deg": 0,
+            },
+        },
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "theoretical_calculation_only"
+    assert by_id(body, "bearing_bpfo")["frequency_hz"] == pytest.approx(108)
+    assert body["interpretation"]["detected_peaks"] is False
+
+
+def test_frequency_calculation_api_rejects_invalid_geometry(tmp_path):
+    client = TestClient(create_app(tmp_path))
+    response = client.post(
+        "/api/v1/frequency-signatures/calculate",
+        json={
+            "rpm": 1800,
+            "bearing": {
+                "rolling_element_count": 8,
+                "rolling_element_diameter_mm": 30,
+                "pitch_diameter_mm": 20,
+            },
+        },
+    )
+    assert response.status_code == 422
