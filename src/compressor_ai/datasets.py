@@ -46,7 +46,7 @@ def inspect_audio(path: str | Path) -> dict[str, Any]:
     }
 
 
-def validate_record(record: dict[str, Any], *, check_file: bool = False) -> None:
+def validate_record(\n    record: dict[str, Any],\n    *,\n    check_file: bool = False,\n    dataset_root: str | Path | None = None,\n) -> None:
     """Validate one manifest entry and optionally verify its referenced file."""
     required = (
         "sample_id",
@@ -88,7 +88,7 @@ def validate_record(record: dict[str, Any], *, check_file: bool = False) -> None
             raise ValueError(f"SHA-256 mismatch for {relative_path}")
 
 
-def load_manifest(path: str | Path) -> list[dict[str, Any]]:
+def load_manifest(\n    path: str | Path,\n    *,\n    dataset_root: str | Path | None = None,\n    verify_files: bool = False,\n) -> list[dict[str, Any]]:
     """Load and validate a JSON manifest containing a list of recording records."""
     manifest_path = Path(path)
     payload = json.loads(manifest_path.read_text(encoding="utf-8"))
