@@ -183,3 +183,8 @@ compressor-dataset validate .\\datasets\\my_dataset\\manifest.json --dataset-roo
 ```
 
 Manifest validation checks required metadata, supported family IDs, explicit license values and (when requested) file presence and checksums. It does not independently prove label correctness or license rights; those remain source-audit requirements.
+
+
+### Context-matched healthy acoustic signatures
+
+For signature comparison (in addition to baseline deviation screening), start from [`examples/healthy_signature_manifest.template.json`](examples/healthy_signature_manifest.template.json). Replace every audio path and pseudonymous machine/session ID with verified recordings. Keep compressor family and operating condition consistent, and record the same microphone type/position/distance plus measured RPM and numeric load percentage on every recording. The WAV sample rate is read from the audio files. Train with the same `compressor-ai train-baseline` command shown above. The live dashboard will compare against the healthy feature envelope only when the live asset profile and current RPM/load values match the recorded context; otherwise it reports why comparison is unavailable.

@@ -69,17 +69,28 @@ def train_healthy_baseline(manifest_path: str | Path, output_path: str | Path, *
             microphone_position_count += 1
             microphone_positions.add(str(mic_position).strip().casefold())
         if item.get("microphone_distance_m") is not None:
-            microphone_distances.append(float(item["microphone_distance_m"]))
+            distance = float(item["microphone_distance_m"])
+            if not np.isfinite(distance) or distance <= 0:
+                raise ValueError("microphone_distance_m must be finite and positive")
+            microphone_distances.append(distance)
         rpm_value = item.get("rpm", item.get("observed_speed_rpm"))
-        if rpm_value is not None: rpms.append(float(rpm_value))
+        if rpm_value is not None:
+            rpm = float(rpm_value)
+            if not np.isfinite(rpm) or rpm <= 0:
+                raise ValueError("rpm must be finite and positive")
+            rpms.append(rpm)
         load_value = item.get("load_percent", item.get("load"))
         if load_value is not None:
             if isinstance(load_value, str):
                 load_value = load_value.strip().removesuffix("%")
             try:
-                loads.append(float(load_value))
+                load = float(load_value)
             except (TypeError, ValueError):
-                pass
+                load = None
+            if load is not None:
+                if not np.isfinite(load) or not 0 <= load <= 100:
+                    raise ValueError("numeric load must be between 0 and 100 percent")
+                loads.append(load)
         frame_length = min(recording.sample_rate, recording.samples.size)
         frames = frame_audio(recording.samples, frame_length, max(1, frame_length // 2))
         matrix, names = extract_features(frames, recording.sample_rate)
@@ -154,7 +165,7 @@ def load_baseline_artifact(path: str | Path) -> dict[str, Any]:
     return artifact
 
 def score_audio(path: str | Path, artifact_path: str | Path, *, context: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Return deviation scores only; never emit a fault name or diagnosis."""
+    """Return baseline deviation and optional healthy-signature comparison, never a fault diagnosis."""
     artifact = load_baseline_artifact(artifact_path)
     recording = load_audio(path)
     frame_length = min(recording.sample_rate, recording.samples.size)

@@ -117,3 +117,6 @@ recording entry: `microphone_type`, `microphone_position`,
 `load_percent`). The recorded WAV sample rate is captured automatically.
 If any required field is missing or inconsistent, the resulting artifact remains
 valid for baseline screening but signature matching will explicitly be unavailable.
+
+
+A ready-to-edit manifest is provided at `examples/healthy_signature_manifest.template.json`. Its example values are placeholders, not real compressor measurements or training data. Replace all paths and metadata before running training.
