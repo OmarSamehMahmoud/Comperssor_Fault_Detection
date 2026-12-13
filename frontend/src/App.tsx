@@ -100,6 +100,9 @@ type TemporalSummary = {
   score_slope_per_chunk: number;
   latest_score: number | null;
   observed_chunks: number;
+  operating_context_status: string;
+  rpm_spread_percent: number | null;
+  load_spread_points: number | null;
   interpretation: string;
 };
 type SpectralSummary = {
@@ -691,6 +694,9 @@ function App() {
               <span>Consecutive <strong>{latestTemporalSummary.consecutive_flagged_chunks}</strong></span>
               <span>Latest score <strong>{latestTemporalSummary.latest_score?.toFixed(2) ?? "—"}</strong></span>
               <span>Score trend <strong>{latestTemporalSummary.score_slope_per_chunk.toFixed(3)} / chunk</strong></span>
+              <span>RPM / load context <strong>{latestTemporalSummary.operating_context_status.replaceAll("_", " ")}</strong></span>
+              <span>RPM spread <strong>{latestTemporalSummary.rpm_spread_percent !== null ? latestTemporalSummary.rpm_spread_percent.toFixed(1) + "%" : "—"}</strong></span>
+              <span>Load spread <strong>{latestTemporalSummary.load_spread_points !== null ? latestTemporalSummary.load_spread_points.toFixed(1) + " pts" : "—"}</strong></span>
             </div>
             <p>{latestTemporalSummary.interpretation}</p>
           </div>}
