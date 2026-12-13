@@ -35,7 +35,7 @@ This first implementation is a transparent signal-processing baseline. It is not
 │   ├── DATASET_POLICY.md
 │   ├── DATASET_CATALOG.md
 │   └── ROADMAP.md
-├── src/compressor_ai/
+├── frontend/\n│   ├── src/App.tsx\n│   ├── src/styles.css\n│   ├── package.json\n│   └── vite.config.ts\n├── src/compressor_ai/
 │   ├── __init__.py
 │   ├── audio.py
 │   ├── features.py
@@ -98,7 +98,7 @@ The API currently returns `analysis_only`: it does not claim anomaly detection o
 
 The platform API also provides an asset registry (`POST/GET/PATCH /api/v1/assets`) and an event inbox (`POST/GET/PATCH /api/v1/events`). Events support `open`, `acknowledged`, `investigating`, and `resolved` states, with `low`, `medium`, `high`, and `critical` severity. Events can link to an asset and/or a stored analysis; they represent investigation workflow and do not imply a confirmed fault.
 
-## Dataset and validation principles
+## Web dashboard preview\n\nThe React + TypeScript dashboard is in `frontend/`. Start the backend in one terminal with `compressor-api`, then in another terminal run:\n\n```bash\ncd frontend\nnpm install\nnpm run dev\n```\n\nOpen `http://127.0.0.1:5173`. Vite proxies `/api` requests to the local FastAPI service on port 8000. The dashboard reads real API data and includes asset registration and event status updates; it does not use fabricated fleet metrics.\n\n## Dataset and validation principles
 
 - Keep original recordings immutable and record their provenance, equipment type, operating state, microphone, distance, sample rate, and fault-label evidence.
 - Split data by recording session / physical machine where possible; do not randomly split adjacent frames from the same recording across train and test.
