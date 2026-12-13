@@ -26,7 +26,9 @@ def evaluate_baseline(
     Labels must be exactly 'healthy' or 'abnormal'. No named fault classes are
     inferred. Thresholds are fixed by the artifact; the holdout is not tuned.
     """
-    from compressor_ai.training import load_baseline_artifact\n\n    artifact = load_baseline_artifact(artifact_path)
+    from compressor_ai.training import load_baseline_artifact
+
+    artifact = load_baseline_artifact(artifact_path)
     manifest_file = Path(manifest_path).resolve()
     manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
     records = manifest.get("recordings")
