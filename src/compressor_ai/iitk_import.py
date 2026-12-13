@@ -122,11 +122,12 @@ def build_iitk_manifest(
                 "load": None,
                 "pressure": None,
                 "sample_rate": metadata["sample_rate"],
-                "sample_rate_is_unverified": metadata["sample_rate"] == 16000,
+                "sample_rate_is_unverified": False,
                 "sample_rate_note": (
-                    "16 kHz WAV header is documented by the MathWorks copy, but the "
-                    "source paper describes 50 kHz acquisition; resolve this discrepancy "
-                    "before absolute-frequency or order-tracking analysis."
+                    "This distributed 16 kHz / 3.125 s copy is resampled from the "
+                    "original 50 kHz / 5 s acquisition with anti-alias filtering, as "
+                    "documented by Roy et al. (2026). Use the actual 16 kHz rate for "
+                    "analysis of this file; do not interpret it as the original capture rate."
                     if metadata["sample_rate"] == 16000 else None
                 ),
                 "channels": metadata["channels"],
