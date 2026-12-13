@@ -97,9 +97,22 @@ def _database(data_dir: Path) -> sqlite3.Connection:
         id TEXT PRIMARY KEY, asset_id TEXT, analysis_id TEXT, title TEXT NOT NULL,
         description TEXT NOT NULL, severity TEXT NOT NULL, status TEXT NOT NULL,
         created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+        event_key TEXT, source_screening_id TEXT,
+        occurrence_count INTEGER NOT NULL DEFAULT 1, last_seen_at TEXT,
         FOREIGN KEY(asset_id) REFERENCES assets(id),
-        FOREIGN KEY(analysis_id) REFERENCES analyses(id)
+        FOREIGN KEY(analysis_id) REFERENCES analyses(id),
+        FOREIGN KEY(source_screening_id) REFERENCES screenings(id)
     )""")
+    event_columns = {
+        "event_key": "TEXT", "source_screening_id": "TEXT",
+        "occurrence_count": "INTEGER NOT NULL DEFAULT 1", "last_seen_at": "TEXT",
+    }
+    existing_event_columns = {
+        row["name"] for row in connection.execute("PRAGMA table_info(events)").fetchall()
+    }
+    for column, sql_type in event_columns.items():
+        if column not in existing_event_columns:
+            connection.execute("ALTER TABLE events ADD COLUMN " + column + " " + sql_type)
     connection.execute("""CREATE TABLE IF NOT EXISTS screenings (
         id TEXT PRIMARY KEY, created_at TEXT NOT NULL, asset_id TEXT,
         model_id TEXT NOT NULL, compressor_family TEXT NOT NULL,
@@ -411,6 +424,54 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
             )
             connection.commit()
 
+        generated_event = None
+        frame_summary = decision.get("frame_summary", {})
+        if asset_id and decision.get("persistence_candidate") is True:
+            event_key = f"persistent_acoustic_deviation:{asset_id}:{model_id}:{condition}"
+            with closing(_database(root)) as connection:
+                existing = connection.execute(
+                    """SELECT * FROM events
+                       WHERE event_key = ? AND status != 'resolved'
+                       ORDER BY created_at DESC LIMIT 1""",
+                    (event_key,),
+                ).fetchone()
+                if existing is not None:
+                    connection.execute(
+                        """UPDATE events SET occurrence_count = occurrence_count + 1,
+                           last_seen_at = ?, source_screening_id = ?, updated_at = ?
+                           WHERE id = ?""",
+                        (created_at, screening_id, created_at, existing["id"]),
+                    )
+                    generated_event = dict(connection.execute(
+                        "SELECT * FROM events WHERE id = ?", (existing["id"],)
+                    ).fetchone())
+                    generated_event["deduplicated"] = True
+                else:
+                    event_id = str(uuid.uuid4())
+                    description = (
+                        "Persistent acoustic deviation candidate detected by a research "
+                        f"baseline. Flagged-frame ratio: {frame_summary.get('flagged_frame_ratio', 0):.3f}; "
+                        f"longest consecutive flagged frames: "
+                        f"{frame_summary.get('longest_consecutive_flagged_frames', 0)}. "
+                        "Operator review is required. This is not a confirmed fault diagnosis."
+                    )
+                    connection.execute(
+                        """INSERT INTO events (
+                            id, asset_id, analysis_id, title, description, severity, status,
+                            created_at, updated_at, event_key, source_screening_id,
+                            occurrence_count, last_seen_at
+                        ) VALUES (?, ?, NULL, ?, ?, 'medium', 'open', ?, ?, ?, ?, 1, ?)""",
+                        (
+                            event_id, asset_id, "Persistent acoustic deviation — review required",
+                            description, created_at, created_at, event_key, screening_id, created_at,
+                        ),
+                    )
+                    generated_event = dict(connection.execute(
+                        "SELECT * FROM events WHERE id = ?", (event_id,)
+                    ).fetchone())
+                    generated_event["deduplicated"] = False
+                connection.commit()
+
         return {
             "screening_id": screening_id,
             "created_at": created_at,
@@ -419,6 +480,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
             "model_status": model["status"],
             "quality": quality_payload,
             "decision": decision,
+            "generated_event": generated_event,
         }
 
     @app.get("/api/v1/screenings")
@@ -618,7 +680,16 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
                 raise HTTPException(status_code=404, detail="Asset not found")
             if payload.analysis_id and connection.execute("SELECT 1 FROM analyses WHERE id = ?", (payload.analysis_id,)).fetchone() is None:
                 raise HTTPException(status_code=404, detail="Analysis not found")
-            connection.execute("INSERT INTO events VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", tuple(event.values()))
+            connection.execute(
+                """INSERT INTO events (
+                    id, asset_id, analysis_id, title, description, severity, status,
+                    created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                tuple(event[key] for key in (
+                    "id", "asset_id", "analysis_id", "title", "description",
+                    "severity", "status", "created_at", "updated_at"
+                )),
+            )
             connection.commit()
         return event
 
