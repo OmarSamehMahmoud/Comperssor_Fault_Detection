@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/OmarSamehMahmoud/Comperssor_Fault_Detection/blob/main/schemas/dataset_manifest.schema.json",
+  "title": "Compressor Acoustic Intelligence dataset manifest",
+  "description": "One JSON array entry per immutable source recording. Machine identifiers must be pseudonymized.",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "required": [
+      "sample_id",
+      "relative_path",
+      "dataset_id",
+      "compressor_family",
+      "machine_id",
+      "session_id",
+      "condition",
+      "source",
+      "license"
+    ],
+    "properties": {
+      "sample_id": {"type": "string", "minLength": 1},
+      "relative_path": {"type": "string", "minLength": 1, "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$)).+"},
+      "dataset_id": {"type": "string", "minLength": 1},
+      "compressor_family": {"type": "string", "minLength": 1},
+      "compressor_type": {"type": ["string", "null"]},
+      "manufacturer": {"type": ["string", "null"]},
+      "model": {"type": ["string", "null"]},
+      "machine_id": {"type": "string", "minLength": 1, "description": "Pseudonymized physical machine identifier."},
+      "session_id": {"type": "string", "minLength": 1},
+      "condition": {"enum": ["healthy", "fault", "unknown", "uncertain"]},
+      "fault_label": {"type": ["string", "null"]},
+      "label_confidence": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+      "label_evidence": {"type": ["string", "null"]},
+      "sample_rate": {"type": ["integer", "null"], "minimum": 1},
+      "channels": {"type": ["integer", "null"], "minimum": 1},
+      "duration_seconds": {"type": ["number", "null"], "minimum": 0},
+      "sha256": {"type": ["string", "null"], "pattern": "^[a-fA-F0-9]{64}$"},
+      "source": {"type": "string", "minLength": 1},
+      "source_url": {"type": ["string", "null"], "format": "uri"},
+      "license": {"type": "string", "minLength": 1},
+      "recorded_at": {"type": ["string", "null"], "format": "date-time"},
+      "microphone": {"type": ["string", "null"]},
+      "microphone_distance_m": {"type": ["number", "null"], "exclusiveMinimum": 0},
+      "operating_state": {"type": ["string", "null"]},
+      "rpm": {"type": ["number", "null"], "exclusiveMinimum": 0},
+      "load": {"type": ["string", "number", "null"]},
+      "pressure": {"type": ["string", "number", "null"]},
+      "split": {"enum": ["train", "validation", "test", null]}
+    },
+    "additionalProperties": true,
+    "allOf": [
+      {
+        "if": {"properties": {"condition": {"const": "fault"}}, "required": ["condition"]},
+        "then": {"required": ["fault_label"], "properties": {"fault_label": {"type": "string", "minLength": 1}}}
+      }
+    ]
+  }
+}
