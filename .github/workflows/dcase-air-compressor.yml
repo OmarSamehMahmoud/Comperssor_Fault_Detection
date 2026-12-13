@@ -5,7 +5,7 @@ on:
   push:
     branches: [main]
     paths:
-      - 'scripts/dcase_air_compressor.py'
+      - 'scripts/dcase_air_compressor.py'\n      - 'scripts/dcase_logmel_autoencoder.py'\n      - 'src/compressor_ai/dcase_autoencoder.py'\n      - 'pyproject.toml'
       - '.github/workflows/dcase-air-compressor.yml'
 
 permissions:
