@@ -115,11 +115,47 @@ def score_audio(path: str | Path, artifact_path: str | Path) -> dict[str, Any]:
         median_=np.asarray(artifact["median"], dtype=float),
         scale_=np.asarray(artifact["scale"], dtype=float))
     scores = detector.score_samples(matrix)
-    return {"status": "research_unvalidated", "compressor_family": artifact["compressor_family"],
+    flagged = scores >= detector.threshold
+    flagged_indices = np.flatnonzero(flagged)
+    longest_run = 0
+    current_run = 0
+    for is_flagged in flagged:
+        current_run = current_run + 1 if bool(is_flagged) else 0
+        longest_run = max(longest_run, current_run)
+    frame_count = int(scores.size)
+    flagged_count = int(np.sum(flagged))
+    flagged_ratio = float(flagged_count / frame_count)
+    # Conservative persistence indicator: multiple adjacent anomalous frames
+    # or at least 20% of the recording's frames. This is a review candidate,
+    # not a production alarm.
+    persistent_candidate = bool(longest_run >= 2 or flagged_ratio >= 0.20)
+    frame_hop_seconds = (frame_length // 2) / recording.sample_rate
+    return {
+        "status": "research_unvalidated",
+        "compressor_family": artifact["compressor_family"],
         "operating_condition": artifact["operating_condition"],
-        "anomaly_candidate": bool(np.any(scores >= detector.threshold)),
-        "max_deviation_score": float(np.max(scores)), "threshold": detector.threshold,
-        "message": "Deviation screening only; not a fault diagnosis or validated alarm."}
+        "anomaly_candidate": bool(flagged_count > 0),
+        "persistence_candidate": persistent_candidate,
+        "max_deviation_score": float(np.max(scores)),
+        "median_deviation_score": float(np.median(scores)),
+        "p95_deviation_score": float(np.quantile(scores, 0.95)),
+        "threshold": detector.threshold,
+        "frame_summary": {
+            "frame_count": frame_count,
+            "flagged_frame_count": flagged_count,
+            "flagged_frame_ratio": flagged_ratio,
+            "longest_consecutive_flagged_frames": int(longest_run),
+            "frame_hop_seconds": float(frame_hop_seconds),
+            "flagged_frame_indices": flagged_indices.astype(int).tolist(),
+            "flagged_frame_start_seconds": (
+                flagged_indices.astype(float) * frame_hop_seconds
+            ).tolist(),
+        },
+        "message": (
+            "Acoustic deviation screening only. Persistence is a review candidate, "
+            "not a validated fault diagnosis or production alarm."
+        ),
+    }
 
 def main() -> None:
     """Command-line entry point for training, evaluation, and registry operations."""
