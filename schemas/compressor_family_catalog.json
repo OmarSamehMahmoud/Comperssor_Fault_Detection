@@ -1,0 +1,194 @@
+{
+  "schema_version": "1.0.0",
+  "purpose": "Equipment family metadata and model-routing descriptors; catalog presence does not imply trained or validated model coverage.",
+  "families": [
+    {
+      "id": "reciprocating",
+      "label": "Reciprocating / piston",
+      "mechanism": "positive_displacement",
+      "examples": [
+        "industrial_piston",
+        "refrigeration_hermetic",
+        "refrigeration_semi_hermetic",
+        "open_drive_hvac"
+      ],
+      "applications": [
+        "air",
+        "refrigeration",
+        "hvac",
+        "process_gas"
+      ]
+    },
+    {
+      "id": "rotary_screw",
+      "label": "Rotary screw",
+      "mechanism": "positive_displacement",
+      "examples": [
+        "oil_injected_screw",
+        "oil_free_screw"
+      ],
+      "applications": [
+        "air",
+        "process_gas",
+        "refrigeration"
+      ]
+    },
+    {
+      "id": "rotary_vane",
+      "label": "Rotary vane",
+      "mechanism": "positive_displacement",
+      "examples": [
+        "sliding_vane"
+      ],
+      "applications": [
+        "air",
+        "refrigeration",
+        "vacuum"
+      ]
+    },
+    {
+      "id": "scroll",
+      "label": "Scroll",
+      "mechanism": "positive_displacement",
+      "examples": [
+        "hvac_scroll",
+        "refrigeration_scroll",
+        "automotive_scroll"
+      ],
+      "applications": [
+        "hvac",
+        "heat_pump",
+        "refrigeration",
+        "automotive"
+      ]
+    },
+    {
+      "id": "centrifugal",
+      "label": "Centrifugal",
+      "mechanism": "dynamic",
+      "examples": [
+        "single_stage",
+        "multistage"
+      ],
+      "applications": [
+        "hvac",
+        "process_gas",
+        "industrial"
+      ]
+    },
+    {
+      "id": "axial",
+      "label": "Axial",
+      "mechanism": "dynamic",
+      "examples": [
+        "axial_stage"
+      ],
+      "applications": [
+        "industrial",
+        "process_gas",
+        "specialized"
+      ]
+    },
+    {
+      "id": "diaphragm",
+      "label": "Diaphragm",
+      "mechanism": "positive_displacement",
+      "examples": [
+        "mechanical_diaphragm",
+        "hydraulic_diaphragm"
+      ],
+      "applications": [
+        "process_gas",
+        "chemical",
+        "high_purity"
+      ]
+    },
+    {
+      "id": "liquid_ring",
+      "label": "Liquid ring",
+      "mechanism": "positive_displacement",
+      "examples": [
+        "liquid_ring_vacuum",
+        "liquid_ring_compressor"
+      ],
+      "applications": [
+        "vacuum",
+        "process_gas"
+      ]
+    },
+    {
+      "id": "roots_lobe",
+      "label": "Roots / lobe",
+      "mechanism": "positive_displacement",
+      "examples": [
+        "roots_blower",
+        "rotary_lobe"
+      ],
+      "applications": [
+        "air",
+        "industrial",
+        "process_gas"
+      ]
+    },
+    {
+      "id": "dynamic_other",
+      "label": "Other dynamic compressor",
+      "mechanism": "dynamic",
+      "examples": [
+        "mixed_flow",
+        "specialized_dynamic"
+      ],
+      "applications": [
+        "industrial",
+        "process_gas",
+        "specialized"
+      ]
+    },
+    {
+      "id": "positive_displacement_other",
+      "label": "Other positive-displacement compressor",
+      "mechanism": "positive_displacement",
+      "examples": [
+        "specialized_positive_displacement"
+      ],
+      "applications": [
+        "industrial",
+        "process_gas",
+        "specialized"
+      ]
+    }
+  ],
+  "asset_attributes": [
+    "application",
+    "construction",
+    "drive_type",
+    "stage_count",
+    "rated_speed_rpm",
+    "observed_speed_rpm",
+    "load_state",
+    "pressure_range",
+    "microphone_type",
+    "microphone_position",
+    "microphone_distance_m",
+    "sample_rate_hz",
+    "ambient_noise_notes"
+  ],
+  "coverage_states": [
+    "catalogued",
+    "data_available",
+    "baseline_trained",
+    "anomaly_evaluated",
+    "fault_classifier_trained",
+    "fault_classifier_evaluated",
+    "field_validated"
+  ],
+  "inference_outcomes": [
+    "healthy_like",
+    "known_abnormal",
+    "unknown_abnormal",
+    "out_of_distribution",
+    "insufficient_audio_quality",
+    "insufficient_context",
+    "inconclusive"
+  ]
+}
