@@ -82,13 +82,20 @@ compressor-dataset iitk-audio-benchmark \\
   --license-reviewed
 ```
 
-## First IITK Log-Mel run — preliminary result
+## First IITK Log-Mel run — grouped evaluation result
 
-The first official-archive run completed on all 1,800 WAV recordings. Its initial stratified random recording-level holdout produced 1.000 accuracy, balanced accuracy, and macro-F1, with training-partition 5-fold macro-F1 of 0.9979 ± 0.0028. All eight classes had 45/45 correct test predictions. The model and JSON report were uploaded as the `iitk-logmel-audio-baseline` GitHub Actions artifact. **This initial score is now considered superseded and potentially optimistic.** The benchmark has been updated to keep byte-identical WAV recordings together using SHA-256-grouped stratified holdout and grouped cross-validation. Re-run the updated benchmark before quoting any metrics.
+The official-archive training run completed on all 1,800 WAV recordings. The benchmark now uses stratified grouping by exact WAV SHA-256 for both the 20% holdout and the 5-fold training cross-validation. The audit found 1,800 unique file hashes and zero byte-identical duplicate recordings. The resulting split contained 1,440 training recordings and 360 test recordings (45 per class).
 
-**Interpretation warning:** these near-perfect results are only a preliminary within-dataset random recording split. The archive represents one physical compressor and does not publish session IDs or microphone-position metadata. The scores may reflect acquisition/session or source-specific signatures, and do not establish generalization to unseen recording sessions, compressors, compressor types, or field installations. Treat this as a pipeline smoke-test and a hypothesis to investigate, not validated diagnostic performance. Before using any score in a product or presentation, inspect near-duplicate/content similarity, recording order and acquisition structure, and obtain independent-machine recordings for a machine-held-out evaluation. SHA-256 grouping only catches byte-identical duplicates, not near-duplicates or shared recording sessions.
+The 64-band Log-Mel summary + RBF-SVM produced:
+- Accuracy: **0.9972**
+- Balanced accuracy: **0.9972**
+- Macro-F1: **0.9972**
+- Grouped 5-fold training CV Macro-F1: **1.0000 ± 0.0000**
+- Test errors: **1 of 360 recordings**
 
-Artifact from CI run #449: https://github.com/OmarSamehMahmoud/Comperssor_Fault_Detection/actions/runs/49170587878/artifacts/16699452572
+The model and JSON report are available in the `iitk-logmel-audio-baseline` artifact from CI run #461: https://github.com/OmarSamehMahmoud/Comperssor_Fault_Detection/actions/runs/49170996540/artifacts/16700301453
+
+**Interpretation warning:** exact-hash grouping prevents byte-identical recordings from crossing partitions, but it does not detect near-duplicates or shared acquisition sessions. All recordings still come from one physical compressor, with no published session IDs or microphone-position metadata. These scores therefore remain exploratory within-dataset results; they do not establish generalization to independent sessions, unseen compressors, other compressor families, or field installations. Obtain independently recorded machines and session metadata before treating this as validated diagnostic performance.
 
 ## Current decision
 
