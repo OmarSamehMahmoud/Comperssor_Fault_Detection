@@ -4,7 +4,7 @@
 
 The API now supports a persistent live-monitoring session that accepts sequential WAV/PCM chunks. Each accepted chunk passes the audio-quality gate and is scored against the session's registered healthy-baseline model. The session records sequence numbers, timestamps, duration, quality results, and research-screening output.
 
-This is a **chunk-ingestion backend**, not yet a browser microphone controller or a certified industrial monitoring/alarm system. A client may capture from a USB microphone or audio interface and send each chunk to the API. The capture device must be available to the client process; the API does not silently access a microphone attached to another computer.
+The dashboard includes browser microphone capture and sends chunks to this API. A USB microphone or audio interface can be selected through the browser/operating system. Capture requires localhost or HTTPS and explicit browser permission. This is not a certified industrial monitoring/alarm system.
 
 ## Start the API
 
@@ -41,6 +41,8 @@ file=<chunk.wav>
 
 Each chunk must be mono-convertible audio, WAV format, match the declared sample rate, and be 1–10 seconds long. The request limit is 5 MiB. Sequence numbers are assigned transactionally by the server. Chunks failing the quality gate are rejected and are not scored. Optional multipart fields `rpm` (1–200000) and `load_percent` (0–100) attach measured operating context to that chunk; these values are not inferred from audio.
 
+For every accepted chunk, the API also calculates a descriptive short-time power spectrum: spectral centroid, 85% rolloff, flatness, frequency resolution, and normalized energy across available bands (20–100 Hz, 100–500 Hz, 0.5–2 kHz, 2–5 kHz, 5–10 kHz, 10–20 kHz). Bands above Nyquist are omitted. The dashboard displays the latest window's band energy profile. These are signal descriptors, not fault signatures.
+
 4. Inspect the session and its chunk history:
 
 ```http
@@ -59,7 +61,8 @@ Only one running session is permitted per asset. A stopped session cannot accept
 
 - The selected model must match the asset's compressor family and operating condition.
 - Only models with the current research-screening eligible statuses can start a session.
-- Every chunk is evaluated independently against the registered baseline; a separate research-only temporal aggregator summarizes recent chunk scores. It does not compensate model features for RPM/load, and it does not implement validated temporal alarm logic.
+- Every chunk is evaluated independently against the registered baseline; a separate research-only temporal aggregator summarizes recent chunk scores. It also reports whether RPM/load stayed within coarse heuristic tolerances over the recent window (RPM spread up to 5%; load spread up to 5 percentage points).
+- RPM/load stability is only a context-quality indicator. The model does not normalize spectral features for speed/load and does not yet compare against dedicated RPM/load-binned baselines. If operating context changes, treat the acoustic comparison as confounded and collect comparable-condition baselines.
 - Results are research screening outputs. A deviation is not a named mechanical fault, proof of damage, or production safety alarm.
 - Unknown sounds must remain unknown/anomalous candidates; do not map them to a named fault without labeled, representative, independently evaluated data.
 - Microphone position, distance, gain, sample rate, speed, load, and environmental noise can change the measured features. Record and control these conditions during data collection.
