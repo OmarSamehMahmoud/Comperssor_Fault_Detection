@@ -2,6 +2,11 @@ name: DCASE AirCompressor Research Benchmark
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/dcase_air_compressor.py'
+      - '.github/workflows/dcase-air-compressor.yml'
 
 permissions:
   contents: read
