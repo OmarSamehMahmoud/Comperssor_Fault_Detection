@@ -4,7 +4,7 @@ import zipfile
 
 import pytest
 
-from scripts.audit_iitk_archive import EXPECTED_CLASSES, audit_iitk_archive
+from compressor_ai.iitk_archive_audit import EXPECTED_CLASSES, audit_iitk_archive
 
 
 def wav_bytes(rate=16000, frames=50000, channels=1, sample_width=2):
