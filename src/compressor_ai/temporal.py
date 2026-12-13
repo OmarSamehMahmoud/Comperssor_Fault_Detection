@@ -3,6 +3,7 @@
 This module detects persistent/gradually changing deviation patterns. It does not
 identify fault types and must not be used as a production safety alarm.
 """
+
 from __future__ import annotations
 
 from collections.abc import Sequence
