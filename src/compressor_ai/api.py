@@ -15,6 +15,7 @@ from typing import Any
 import numpy as np
 import soundfile as sf
 from fastapi import Body, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from compressor_ai.audio import frame_audio, validate_audio
@@ -171,6 +172,16 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
             "frame_count": int(frames.shape[0]),
         }
 
+        if asset_id:
+            with closing(_database(root)) as connection:
+                asset_row = connection.execute(
+                    "SELECT compressor_family FROM assets WHERE id = ?", (asset_id,)
+                ).fetchone()
+            if asset_row is None:
+                raise HTTPException(status_code=404, detail="Asset not found")
+            if asset_row["compressor_family"] != family:
+                raise HTTPException(status_code=422, detail="compressor_family must match the selected asset")
+
         analysis_id = str(uuid.uuid4())
         storage_filename = analysis_id + suffix
         stored_path = audio_dir / storage_filename
@@ -240,6 +251,20 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
             ).fetchall()
         return {"items": [dict(row) for row in rows], "count": len(rows)}
 
+    @app.get("/api/v1/assets/{asset_id}/analyses")
+    def list_asset_analyses(asset_id: str, limit: int = 100) -> dict[str, Any]:
+        if not 1 <= limit <= 200:
+            raise HTTPException(status_code=422, detail="limit must be between 1 and 200")
+        with closing(_database(root)) as connection:
+            asset = connection.execute("SELECT id FROM assets WHERE id = ?", (asset_id,)).fetchone()
+            if asset is None:
+                raise HTTPException(status_code=404, detail="Asset not found")
+            rows = connection.execute(
+                "SELECT id, created_at, asset_id, compressor_family, original_filename, sample_rate, channels, duration_seconds FROM analyses WHERE asset_id = ? ORDER BY created_at DESC LIMIT ?",
+                (asset_id, limit),
+            ).fetchall()
+        return {"items": [dict(row) for row in rows], "count": len(rows)}
+
     @app.get("/api/v1/analyses/{analysis_id}")
     def get_analysis(analysis_id: str) -> dict[str, Any]:
         with closing(_database(root)) as connection:
@@ -253,6 +278,16 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
         result["quality"] = json.loads(result.pop("quality_json"))
         return result
 
+    @app.get("/api/v1/analyses/{analysis_id}/recording")
+    def get_analysis_recording(analysis_id: str) -> FileResponse:
+        with closing(_database(root)) as connection:
+            row = connection.execute("SELECT original_filename, storage_filename FROM analyses WHERE id = ?", (analysis_id,)).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="Analysis not found")
+        recording_path = audio_dir / row["storage_filename"]
+        if not recording_path.is_file():
+            raise HTTPException(status_code=404, detail="Stored recording not found")
+        return FileResponse(recording_path, media_type="application/octet-stream", filename=row["original_filename"])
 
     @app.post("/api/v1/assets", status_code=201)
     def create_asset(payload: AssetCreate) -> dict[str, Any]:
