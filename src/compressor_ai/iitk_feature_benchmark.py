@@ -93,9 +93,15 @@ def evaluate_feature_table(frame: pd.DataFrame, *, folds: int = 5, seed: int = 4
         }
     return results
 
-def run_benchmark(source: str = DATASET_URL, output_dir: str | Path = "artifacts/iitk_features"):
+def run_benchmark(
+    source: str = DATASET_URL,
+    output_dir: str | Path = "artifacts/iitk_features",
+    *,
+    folds: int = 5,
+    seed: int = 42,
+):
     frame = load_feature_table(source)
-    report = evaluate_feature_table(frame)
+    report = evaluate_feature_table(frame, folds=folds, seed=seed)
     destination = Path(output_dir)
     destination.mkdir(parents=True, exist_ok=True)
     (destination / "iitk_feature_benchmark.json").write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\\n", encoding="utf-8")
