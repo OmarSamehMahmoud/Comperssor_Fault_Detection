@@ -93,12 +93,12 @@ def load_manifest(path: str | Path) -> list[dict[str, Any]]:
     manifest_path = Path(path)
     payload = json.loads(manifest_path.read_text(encoding="utf-8"))
     if not isinstance(payload, list):
-        raise ValueError("Manifest root must be a JSON array")
+        raise TypeError("Manifest root must be a JSON array")
     records = payload
     sample_ids: set[str] = set()
     for record in records:
         if not isinstance(record, dict):
-            raise ValueError("Every manifest item must be a JSON object")
+            raise TypeError("Every manifest item must be a JSON object")
         validate_record(record)
         sample_id = str(record["sample_id"])
         if sample_id in sample_ids:
