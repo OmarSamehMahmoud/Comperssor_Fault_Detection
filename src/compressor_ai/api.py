@@ -290,7 +290,8 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
         return dict(row)
 
     @app.patch("/api/v1/assets/{asset_id}")
-    def update_asset(asset_id: str, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    def update_asset(asset_id: str, payload: dict[str, Any] = Body(...),  # noqa: B008
+    ) -> dict[str, Any]:
         allowed = {"name", "compressor_family", "manufacturer", "model", "serial_number", "location", "operating_status"}
         if not payload or set(payload) - allowed:
             raise HTTPException(status_code=422, detail="Provide supported asset fields only")
