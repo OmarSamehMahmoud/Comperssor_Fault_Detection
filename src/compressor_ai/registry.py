@@ -9,7 +9,6 @@ from pathlib import Path
 from typing import Any
 
 
-
 def _connect(database_path: str | Path) -> sqlite3.Connection:
     path = Path(database_path)
     path.parent.mkdir(parents=True, exist_ok=True)
