@@ -46,7 +46,7 @@ The Python API is available from `compressor_ai.datasets`:
 - `inspect_dataset(root)` reports readable audio count, duration, sample-rate/channel distributions, and file errors.
 - `inspect_audio(path)` reads file metadata through libsndfile.
 - `sha256_file(path)` computes a streaming SHA-256 checksum.
-- `validate_record(record)`, `load_manifest(path)`, and `save_manifest(records, path)` validate and manage JSON manifests.
+- `validate_record(record)`, `load_manifest(path)`, and `save_manifest(records, path)` validate and manage JSON manifests. Use `load_manifest(path, dataset_root=root, verify_files=True)` to verify every referenced file and any recorded SHA-256 checksum.
 - `assign_group_splits(records, seed=42)` keeps every recording from a physical `machine_id` in one split.
 
 The splitter requires at least three distinct machine IDs and defaults to 70/15/15. It is deterministic for a fixed input order and seed, but it is a simple group-aware baseline rather than a stratified optimizer. Inspect class balance after splitting, especially for small datasets. Never use adjacent windows from a recording as independent split groups.
