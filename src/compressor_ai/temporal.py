@@ -1,5 +1,3 @@
-import numpy as np
-
 """Research-only temporal aggregation for sequential compressor acoustic chunks.
 
 This module detects persistent/gradually changing deviation patterns. It does not
@@ -9,6 +7,8 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from typing import Any
+
+import numpy as np
 
 
 def summarize_temporal_samples(samples: Sequence[dict[str, Any]], *, window_size: int = 5) -> dict[str, Any]:
