@@ -1,3 +1,5 @@
+import numpy as np
+
 """Research-only temporal aggregation for sequential compressor acoustic chunks.
 
 This module detects persistent/gradually changing deviation patterns. It does not
@@ -32,6 +34,19 @@ def summarize_temporal_samples(samples: Sequence[dict[str, Any]], *, window_size
         slope = sum((index - x_mean) * (score - y_mean) for index, score in enumerate(scores)) / denominator
     threshold_values = [float(item.get("decision", {}).get("threshold", 0.0)) for item in recent]
     threshold = max(threshold_values, default=0.0)
+    rpm_values = [float(item["rpm"]) for item in recent if item.get("rpm") is not None]
+    load_values = [float(item["load_percent"]) for item in recent if item.get("load_percent") is not None]
+    rpm_spread_percent = (
+        (max(rpm_values) - min(rpm_values)) / max(float(np.median(rpm_values)), 1.0) * 100
+        if len(rpm_values) >= 2 else None
+    )
+    load_spread_points = max(load_values) - min(load_values) if len(load_values) >= 2 else None
+    if rpm_spread_percent is None or load_spread_points is None:
+        operating_context_status = "incomplete"
+    elif rpm_spread_percent > 5.0 or load_spread_points > 5.0:
+        operating_context_status = "changed_during_window"
+    else:
+        operating_context_status = "stable_within_heuristic_tolerance"
     persistent = len(flags) >= 3 and (ratio >= 0.6 or consecutive >= 3)
     gradual_drift = len(scores) >= 3 and threshold > 0 and slope >= threshold * 0.08 and scores[-1] >= threshold * 0.7
     if persistent:
@@ -55,5 +70,8 @@ def summarize_temporal_samples(samples: Sequence[dict[str, Any]], *, window_size
         "state": state,
         "rpm_samples": [item.get("rpm") for item in recent],
         "load_percent_samples": [item.get("load_percent") for item in recent],
-        "interpretation": "Heuristic research review candidate only; operating-condition changes and environmental noise can explain score drift. No fault diagnosis or production alarm is produced.",
+        "rpm_spread_percent": rpm_spread_percent,
+        "load_spread_points": load_spread_points,
+        "operating_context_status": operating_context_status,
+        "interpretation": "Heuristic research review candidate only; operating-condition changes and environmental noise can explain score drift. RPM/load stability is a coarse context check, not feature compensation or a matched-condition baseline. No fault diagnosis or production alarm is produced.",
     }
