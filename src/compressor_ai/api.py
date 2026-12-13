@@ -24,7 +24,7 @@ from compressor_ai.features import extract_features
 from compressor_ai.frequency_signatures import calculate_frequency_signatures
 from compressor_ai.quality import assess_audio_quality
 from compressor_ai.registry import get_model, list_models
-from compressor_ai.spectral import summarize_spectrogram, summarize_spectrum
+from compressor_ai.spectral import detect_spectral_peaks, summarize_spectrogram, summarize_spectrum
 from compressor_ai.temporal import summarize_temporal_samples
 from compressor_ai.training import score_audio
 
@@ -257,6 +257,104 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
             )
         except (ValueError, KeyError) as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+    @app.post("/api/v1/audio/frequency-compare")
+    async def compare_audio_frequency_signatures(
+        file: UploadFile = File(...),
+        rpm: float = Form(...),
+        tolerance_hz: float = Form(...),
+        bearing_geometry: str | None = Form(default=None),
+        passing_element_count: int | None = Form(default=None),
+        gear_geometry: str | None = Form(default=None),
+    ) -> dict[str, Any]:
+        """Compare theoretical references with measured audio peaks using explicit tolerance."""
+        if not np.isfinite(rpm) or not 1 <= rpm <= 200000:
+            raise HTTPException(status_code=422, detail="rpm must be between 1 and 200000")
+        if not np.isfinite(tolerance_hz) or not 0.01 <= tolerance_hz <= 500:
+            raise HTTPException(status_code=422, detail="tolerance_hz must be between 0.01 and 500 Hz")
+        payload = await file.read(MAX_UPLOAD_BYTES + 1)
+        if len(payload) > MAX_UPLOAD_BYTES:
+            raise HTTPException(status_code=413, detail="Audio upload exceeds 25 MiB")
+        if not payload:
+            raise HTTPException(status_code=400, detail="Audio upload is empty")
+        try:
+            samples, sample_rate = sf.read(io.BytesIO(payload), dtype="float64", always_2d=False)
+            mono = validate_audio(samples, int(sample_rate))
+            quality = assess_audio_quality(mono, int(sample_rate))
+            if quality.status == "reject":
+                raise HTTPException(status_code=422, detail={
+                    "status": "insufficient_audio_quality", "quality": quality.to_dict(),
+                    "message": "Recording rejected by the audio-quality gate.",
+                })
+            bearing = json.loads(bearing_geometry) if bearing_geometry else None
+            gear = json.loads(gear_geometry) if gear_geometry else None
+            if bearing is not None and not isinstance(bearing, dict):
+                raise ValueError("bearing_geometry must be a JSON object")
+            if gear is not None and not isinstance(gear, dict):
+                raise ValueError("gear_geometry must be a JSON object")
+            theoretical = calculate_frequency_signatures(
+                rpm=rpm, bearing=bearing, passing_element_count=passing_element_count,
+                gear_mesh=gear,
+            )
+            observed = detect_spectral_peaks(mono, int(sample_rate))
+        except HTTPException:
+            raise
+        except (RuntimeError, ValueError, OSError, json.JSONDecodeError, KeyError, TypeError) as exc:
+            raise HTTPException(status_code=422, detail=f"Unable to compare frequency signatures: {exc}") from exc
+        peaks = observed["peaks"]
+        available = list(peaks)
+        comparisons = []
+        for reference in theoretical["frequencies"]:
+            target = reference["frequency_hz"]
+            candidates = [
+                (index, peak) for index, peak in enumerate(available)
+                if abs(peak["frequency_hz"] - target) <= tolerance_hz
+            ]
+            match = min(candidates, key=lambda item: abs(item[1]["frequency_hz"] - target)) if candidates else None
+            if match is not None:
+                index, peak = match
+                available.pop(index)
+                delta = peak["frequency_hz"] - target
+                match_status = "peak_within_user_tolerance"
+            else:
+                peak = None
+                delta = None
+                match_status = "no_peak_within_user_tolerance"
+            comparisons.append({
+                "signature_id": reference["id"],
+                "theoretical_frequency_hz": target,
+                "observed_peak_hz": peak["frequency_hz"] if peak else None,
+                "delta_hz": delta,
+                "relative_power": peak["relative_power"] if peak else None,
+                "tolerance_hz": tolerance_hz,
+                "status": match_status,
+            })
+        return {
+            "status": "research_peak_comparison_only",
+            "sample_rate_hz": int(sample_rate),
+            "duration_seconds": float(mono.size / int(sample_rate)),
+            "quality": quality.to_dict(),
+            "frequency_resolution_hz": observed["frequency_resolution_hz"],
+            "observed_peaks": peaks,
+            "theoretical_references": theoretical["frequencies"],
+            "comparisons": comparisons,
+            "interpretation": {
+                "fault_diagnosis": None,
+                "confirmed_faults": [],
+                "message": (
+                    "A match means only that a ranked spectral local maximum falls within "
+                    "the user-specified frequency tolerance. It does not identify or confirm "
+                    "a damaged component. Consider resolution, speed variation, harmonics, "
+                    "load, microphone response and independent evidence."
+                ),
+                "resolution_warning": (
+                    "User tolerance is narrower than one FFT frequency bin; matches may be "
+                    "limited by spectral resolution."
+                    if tolerance_hz < observed["frequency_resolution_hz"] else None
+                ),
+            },
+        }
 
     @app.get("/api/v1/compressor-families")
     def list_compressor_families() -> dict[str, Any]:
