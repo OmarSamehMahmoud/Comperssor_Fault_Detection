@@ -31,6 +31,41 @@ jobs:
       - name: Check formatting and lint
         run: ruff check src tests scripts
 
+  iitk-raw-inspection:
+    name: Inspect real IITK raw Parquet payload
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install raw inspection dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[research-tabular]"
+      - name: Download the public raw test split
+        run: |
+          mkdir -p data/iitk-raw
+          curl --fail --location --retry 3 \
+            "https://huggingface.co/datasets/EitaNis/iitk-compressor-bearing/resolve/main/raw/test.parquet" \
+            --output data/iitk-raw/test.parquet
+          sha256sum data/iitk-raw/test.parquet
+      - name: Inspect schema and sample payload
+        run: |
+          compressor-dataset iitk-raw-inspect \
+            --source data/iitk-raw/test.parquet \
+            --sample-rows 5 \
+            --output iitk-raw-report.json
+          cat iitk-raw-report.json
+      - name: Upload raw inspection report
+        uses: actions/upload-artifact@v4
+        with:
+          name: iitk-raw-inspection-report
+          path: iitk-raw-report.json
+          if-no-files-found: error
+
   frontend-build:
     name: Frontend production build
     runs-on: ubuntu-latest
