@@ -1,0 +1,171 @@
+"""Train and evaluate a DCASE-shaped log-mel autoencoder on AirCompressor."""
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import soundfile as sf
+
+from compressor_ai.dcase_autoencoder import (
+    AETrainingConfig,
+    context_windows,
+    log_mel_frames,
+    reconstruction_score,
+    train_autoencoder,
+    windows_from_recordings,
+)
+from dcase_air_compressor import (
+    LICENSE,
+    SCHEMA,
+    TEST_MD5,
+    TEST_URL,
+    TRAIN_MD5,
+    TRAIN_URL,
+    classification_metrics,
+    download_ground_truth,
+    download_verified,
+    find_audio_dir,
+    read_ground_truth,
+    roc_auc,
+    safe_extract,
+)
+
+
+def score_recording(path: Path, model: Any) -> float:
+    samples, sample_rate = sf.read(path, dtype="float32", always_2d=True)
+    windows = context_windows(log_mel_frames(np.mean(samples, axis=1), sample_rate))
+    return reconstruction_score(model, windows)
+
+
+def run_autoencoder(
+    train_dir: Path,
+    test_dir: Path,
+    ground_truth_path: Path,
+    output_dir: Path,
+    config: AETrainingConfig,
+) -> dict[str, Any]:
+    train_files = sorted(train_dir.rglob("*.wav"))
+    test_by_name = {path.name: path for path in test_dir.rglob("*.wav")}
+    labels_by_name = read_ground_truth(ground_truth_path)
+    if len(train_files) != 1000 or len(test_by_name) != 200:
+        raise ValueError(
+            f"Expected 1000 training and 200 test clips; got {len(train_files)} "
+            f"and {len(test_by_name)}"
+        )
+    if set(test_by_name) != set(labels_by_name):
+        raise ValueError("Evaluation WAV filenames do not exactly match official labels")
+    if any("_normal_" not in path.stem.casefold() for path in train_files):
+        raise ValueError("Autoencoder training must use normal recordings only")
+
+    training_windows, domain_windows = windows_from_recordings(
+        train_files, config.max_windows_per_recording
+    )
+    model, training = train_autoencoder(training_windows, config)
+    training_scores = [score_recording(path, model) for path in train_files]
+    threshold = float(np.quantile(training_scores, 0.95))
+    test_files = [test_by_name[name] for name in sorted(labels_by_name)]
+    labels = [labels_by_name[path.name] for path in test_files]
+    scores = [score_recording(path, model) for path in test_files]
+    predictions = [int(score >= threshold) for score in scores]
+
+    metrics = {
+        "roc_auc": roc_auc(labels, scores),
+        **classification_metrics(labels, predictions),
+    }
+    output_dir.mkdir(parents=True, exist_ok=True)
+    torch, _, _ = __import__("compressor_ai.dcase_autoencoder", fromlist=["_torch_components"])._torch_components()
+    torch.save(model.state_dict(), output_dir / "dcase_logmel_autoencoder.pt")
+    report: dict[str, Any] = {
+        "schema": "compressor-ai-dcase-logmel-ae/v1",
+        "status": "research_unvalidated",
+        "method": "DCASE-shaped log-mel MLP autoencoder; mean reconstruction MSE",
+        "dataset": {
+            "name": "DCASE 2024 Task 2 AirCompressor",
+            "license": LICENSE,
+            "training_recordings": len(train_files),
+            "test_recordings": len(test_files),
+            "training_archive_md5": TRAIN_MD5,
+            "test_archive_md5": TEST_MD5,
+        },
+        "protocol": {
+            "training_labels": "normal_only",
+            "evaluation_labels_used_for_training_or_threshold": False,
+            "split_unit": "original_recording",
+            "threshold": "95th percentile of training-normal recording scores",
+            "aggregation": "mean reconstruction MSE over five-frame log-mel windows",
+            "sample_rate_hz": 16000,
+            "n_mels": 128,
+            "context_frames": 5,
+            "input_dimensions": 640,
+            "source_training_windows": int(len(domain_windows["source"])),
+            "target_training_windows": int(len(domain_windows["target"])),
+        },
+        "training": training,
+        "threshold": threshold,
+        "metrics": metrics,
+        "per_recording": [
+            {
+                "file": path.name,
+                "label": "anomaly" if label else "normal",
+                "score": score,
+                "prediction": "anomaly_candidate" if prediction else "within_baseline",
+            }
+            for path, label, score, prediction in zip(
+                test_files, labels, scores, predictions, strict=True
+            )
+        ],
+        "limitations": [
+            "Independent implementation inspired by the published DCASE AE recipe, not a verbatim official baseline port.",
+            "One DCASE AirCompressor use case only; no universal compressor-family claim.",
+            "Anomaly screening only; no named mechanical fault classification.",
+            "No machine-disjoint or field-validation claim.",
+            "Threshold is calibrated on training-normal recordings, not the evaluation labels.",
+        ],
+    }
+    (output_dir / "dcase_logmel_autoencoder_report.json").write_text(
+        json.dumps(report, indent=2) + "\n", encoding="utf-8"
+    )
+    return report
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--data-root", type=Path, default=Path("data/dcase2024"))
+    parser.add_argument("--output-dir", type=Path, default=Path("artifacts/dcase2024"))
+    parser.add_argument("--download", action="store_true")
+    parser.add_argument("--epochs", type=int, default=30)
+    parser.add_argument("--max-windows-per-recording", type=int, default=128)
+    args = parser.parse_args()
+    data_root = args.data_root.resolve()
+    if args.download:
+        archives = data_root / "archives"
+        train_zip = archives / "eval_data_AirCompressor_train.zip"
+        test_zip = archives / "eval_data_AirCompressor_test.zip"
+        download_verified(TRAIN_URL, train_zip, TRAIN_MD5)
+        download_verified(TEST_URL, test_zip, TEST_MD5)
+        safe_extract(train_zip, data_root / "train_extract")
+        safe_extract(test_zip, data_root / "test_extract")
+    ground_truth = (
+        data_root / "ground_truth" / "ground_truth_AirCompressor_section_00_test.csv"
+    )
+    if args.download or not ground_truth.is_file():
+        download_ground_truth(ground_truth)
+    config = AETrainingConfig(
+        epochs=args.epochs,
+        max_windows_per_recording=args.max_windows_per_recording,
+    )
+    report = run_autoencoder(
+        find_audio_dir(data_root / "train_extract", "train"),
+        find_audio_dir(data_root / "test_extract", "test"),
+        ground_truth,
+        args.output_dir.resolve(),
+        config,
+    )
+    print(json.dumps(report["metrics"], indent=2))
+
+
+if __name__ == "__main__":
+    main()
