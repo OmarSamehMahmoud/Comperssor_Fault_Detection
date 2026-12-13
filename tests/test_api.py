@@ -258,11 +258,15 @@ def test_score_endpoint_uses_registered_matching_baseline(tmp_path):
     model = register_model(tmp_path / "model_registry.sqlite3", artifact)
 
     client = TestClient(create_app(tmp_path))
+    asset = client.post(
+        "/api/v1/assets",
+        json={"name": "Baseline test asset", "compressor_family": "reciprocating"},
+    ).json()
     response = client.post(
         "/api/v1/audio/score",
         data={
             "model_id": model["id"], "compressor_family": "reciprocating",
-            "operating_condition": "steady",
+            "operating_condition": "steady", "asset_id": asset["id"],
         },
         files={"file": ("new-recording.wav", wav_bytes(), "audio/wav")},
     )
@@ -272,6 +276,15 @@ def test_score_endpoint_uses_registered_matching_baseline(tmp_path):
     assert body["decision"]["status"] == "research_screening_only"
     assert body["decision"]["fault_diagnosis"] is None
     assert body["decision"]["status"] != "healthy"
+    assert body["screening_id"]
+    assert body["decision"]["frame_summary"]["frame_count"] >= 1
+
+    history = client.get(f"/api/v1/assets/{asset['id']}/screenings")
+    assert history.status_code == 200
+    assert history.json()["count"] == 1
+    detail = client.get(f"/api/v1/screenings/{body['screening_id']}")
+    assert detail.status_code == 200
+    assert detail.json()["asset_id"] == asset["id"]
 
 
 def test_score_endpoint_rejects_model_family_mismatch(tmp_path):
