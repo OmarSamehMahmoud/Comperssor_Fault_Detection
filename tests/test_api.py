@@ -287,6 +287,143 @@ def test_score_endpoint_uses_registered_matching_baseline(tmp_path):
     assert detail.json()["asset_id"] == asset["id"]
 
 
+def test_persistent_screening_generates_and_deduplicates_review_event(tmp_path, monkeypatch):
+    import json
+
+    from compressor_ai.registry import register_model
+    from compressor_ai.training import train_healthy_baseline
+
+    entries = []
+    for index, (machine, session, frequency) in enumerate(
+        [("machine-a", "session-1", 440), ("machine-a", "session-2", 441),
+         ("machine-b", "session-3", 439)]
+    ):
+        audio_path = tmp_path / f"healthy-{index}.wav"
+        sf.write(audio_path, 0.2 * np.sin(
+            2 * np.pi * frequency * np.arange(16000) / 8000
+        ), 8000)
+        entries.append({
+            "path": audio_path.name, "label": "healthy",
+            "compressor_family": "reciprocating", "operating_condition": "steady",
+            "machine_id": machine, "session_id": session,
+        })
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"recordings": entries}), encoding="utf-8")
+    artifact = tmp_path / "baseline.json"
+    train_healthy_baseline(
+        manifest, artifact, expected_family="reciprocating",
+        expected_operating_condition="steady",
+    )
+    model = register_model(tmp_path / "model_registry.sqlite3", artifact)
+
+    from compressor_ai import api as api_module
+    original_score_audio = api_module.score_audio
+
+    def persistent_result(audio_path, artifact_path):
+        result = original_score_audio(audio_path, artifact_path)
+        result["persistence_candidate"] = True
+        result["frame_summary"] = {
+            "frame_count": 4, "flagged_frame_count": 3,
+            "flagged_frame_ratio": 0.75,
+            "longest_consecutive_flagged_frames": 3,
+        }
+        return result
+
+    monkeypatch.setattr(api_module, "score_audio", persistent_result)
+    client = TestClient(create_app(tmp_path))
+    asset = client.post(
+        "/api/v1/assets",
+        json={"name": "Alert test compressor", "compressor_family": "reciprocating"},
+    ).json()
+
+    def submit():
+        return client.post(
+            "/api/v1/audio/score",
+            data={
+                "model_id": model["id"], "compressor_family": "reciprocating",
+                "operating_condition": "steady", "asset_id": asset["id"],
+            },
+            files={"file": ("recording.wav", wav_bytes(), "audio/wav")},
+        )
+
+    first = submit()
+    assert first.status_code == 200
+    first_event = first.json()["generated_event"]
+    assert first_event["status"] == "open"
+    assert first_event["occurrence_count"] == 1
+    assert first_event["deduplicated"] is False
+
+    second = submit()
+    assert second.status_code == 200
+    second_event = second.json()["generated_event"]
+    assert second_event["id"] == first_event["id"]
+    assert second_event["occurrence_count"] == 2
+    assert second_event["deduplicated"] is True
+    assert client.get("/api/v1/events?status=open").json()["count"] == 1
+
+
+def test_resolved_alert_allows_a_new_event_for_a_later_persistent_screening(tmp_path, monkeypatch):
+    import json
+
+    from compressor_ai.registry import register_model
+    from compressor_ai.training import train_healthy_baseline
+
+    entries = []
+    for index, (machine, session) in enumerate(
+        [("machine-a", "session-1"), ("machine-a", "session-2"),
+         ("machine-b", "session-3")]
+    ):
+        audio_path = tmp_path / f"healthy-{index}.wav"
+        sf.write(audio_path, 0.2 * np.sin(
+            2 * np.pi * 440 * np.arange(16000) / 8000
+        ), 8000)
+        entries.append({
+            "path": audio_path.name, "label": "healthy",
+            "compressor_family": "reciprocating", "operating_condition": "steady",
+            "machine_id": machine, "session_id": session,
+        })
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"recordings": entries}), encoding="utf-8")
+    artifact = tmp_path / "baseline.json"
+    train_healthy_baseline(
+        manifest, artifact, expected_family="reciprocating",
+        expected_operating_condition="steady",
+    )
+    model = register_model(tmp_path / "model_registry.sqlite3", artifact)
+
+    from compressor_ai import api as api_module
+    original_score_audio = api_module.score_audio
+
+    def persistent_result(audio_path, artifact_path):
+        result = original_score_audio(audio_path, artifact_path)
+        result["persistence_candidate"] = True
+        result["frame_summary"] = {"flagged_frame_ratio": 0.5,
+                                   "longest_consecutive_flagged_frames": 2}
+        return result
+
+    monkeypatch.setattr(api_module, "score_audio", persistent_result)
+    client = TestClient(create_app(tmp_path))
+    asset = client.post(
+        "/api/v1/assets",
+        json={"name": "Resolved alert test", "compressor_family": "reciprocating"},
+    ).json()
+
+    def submit():
+        return client.post(
+            "/api/v1/audio/score",
+            data={"model_id": model["id"], "compressor_family": "reciprocating",
+                  "operating_condition": "steady", "asset_id": asset["id"]},
+            files={"file": ("recording.wav", wav_bytes(), "audio/wav")},
+        )
+
+    first = submit().json()["generated_event"]
+    client.patch(f"/api/v1/events/{first['id']}", json={"status": "resolved"})
+    second = submit().json()["generated_event"]
+    assert second["id"] != first["id"]
+    assert second["status"] == "open"
+    assert second["occurrence_count"] == 1
+
+
 def test_score_endpoint_rejects_model_family_mismatch(tmp_path):
     import json
 
