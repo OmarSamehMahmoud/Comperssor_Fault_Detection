@@ -60,9 +60,23 @@ def evaluate_feature_table(frame: pd.DataFrame, *, folds: int = 5, seed: int = 4
     y = data[TARGET].astype(str)
     splitter = StratifiedKFold(n_splits=folds, shuffle=True, random_state=seed)
     models = {
-        "extra_trees": ExtraTreesClassifier(n_estimators=500, class_weight="balanced", random_state=seed, n_jobs=-1),
-        "random_forest": RandomForestClassifier(n_estimators=500, class_weight="balanced", random_state=seed, n_jobs=-1),
-        "rbf_svm": make_pipeline(SimpleImputer(strategy="median"), StandardScaler(), SVC(C=1.0, kernel="rbf", class_weight="balanced")),
+        "extra_trees": make_pipeline(
+            SimpleImputer(strategy="median"),
+            ExtraTreesClassifier(
+                n_estimators=300, class_weight="balanced", random_state=seed, n_jobs=-1
+            ),
+        ),
+        "random_forest": make_pipeline(
+            SimpleImputer(strategy="median"),
+            RandomForestClassifier(
+                n_estimators=300, class_weight="balanced", random_state=seed, n_jobs=-1
+            ),
+        ),
+        "rbf_svm": make_pipeline(
+            SimpleImputer(strategy="median"),
+            StandardScaler(),
+            SVC(C=1.0, kernel="rbf", class_weight="balanced"),
+        ),
     }
     labels = sorted(y.unique())
     results: dict[str, Any] = {
@@ -105,7 +119,9 @@ def run_benchmark(
     destination = Path(output_dir)
     destination.mkdir(parents=True, exist_ok=True)
     report_file = destination / "iitk_feature_benchmark.json"
-    report_file.write_text(json.dumps(report, indent=2, ensure_ascii=False) + chr(10), encoding="utf-8")
+    report_file.write_text(
+        json.dumps(report, indent=2, ensure_ascii=False) + chr(10), encoding="utf-8"
+    )
     return report
 
 if __name__ == "__main__":
