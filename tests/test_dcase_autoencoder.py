@@ -7,7 +7,7 @@ from compressor_ai.dcase_autoencoder import (
     N_MELS,
     context_windows,
     log_mel_frames,
-    mahalanobis_scores_from_residuals,
+    mahalanobis_score_from_residuals,
     mel_filterbank,
     residual_covariance_precision,
 )
@@ -49,7 +49,7 @@ def test_selective_mahalanobis_precision_and_scores_are_finite():
         np.float32
     )
     precision = residual_covariance_precision(residuals)
-    scores = mahalanobis_scores_from_residuals(residuals, precision)
+    score = mahalanobis_score_from_residuals(residuals, precision)
     assert precision.shape == (N_MELS, N_MELS)
     assert np.all(np.isfinite(precision))
     assert np.allclose(precision, precision.T)
@@ -62,6 +62,6 @@ def test_selective_mahalanobis_rejects_invalid_shapes():
     with pytest.raises(ValueError, match="Residual windows"):
         residual_covariance_precision(np.zeros((4, INPUT_DIM - 1)))
     with pytest.raises(ValueError, match="Precision"):
-        mahalanobis_scores_from_residuals(
+        mahalanobis_score_from_residuals(
             np.zeros((4, INPUT_DIM)), np.eye(N_MELS - 1)
         )
