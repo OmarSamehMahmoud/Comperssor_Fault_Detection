@@ -185,8 +185,10 @@ def residual_covariance_precision(
         raise ValueError(f"Residual windows must have shape [N, {INPUT_DIM}]")
     if residual_windows.shape[0] < 2:
         raise ValueError("At least two residual windows are required")
-    residuals = residual_windows.reshape(-1, N_MELS, CONTEXT_FRAMES)
-    vectors = residuals.transpose(0, 1, 2).reshape(-1, CONTEXT_FRAMES)
+    residuals = residual_windows.reshape(
+        -1, CONTEXT_FRAMES, N_MELS
+    ).transpose(0, 2, 1)
+    vectors = residuals.reshape(-1, CONTEXT_FRAMES)
     covariance = np.cov(vectors, rowvar=False, ddof=1)
     scale = max(float(np.trace(covariance) / CONTEXT_FRAMES), 1e-8)
     covariance = covariance + np.eye(CONTEXT_FRAMES) * scale * ridge
@@ -203,7 +205,9 @@ def mahalanobis_scores_from_residuals(
         raise ValueError(
             f"Precision must have shape [{CONTEXT_FRAMES}, {CONTEXT_FRAMES}]"
         )
-    residuals = residual_windows.reshape(-1, N_MELS, CONTEXT_FRAMES)
+    residuals = residual_windows.reshape(
+        -1, CONTEXT_FRAMES, N_MELS
+    ).transpose(0, 2, 1)
     per_mel = np.einsum(
         "nfi,ij,nfj->nf", residuals, precision, residuals, optimize=True
     )
@@ -230,9 +234,12 @@ def fit_model_residual_precision(
                 windows[start : start + batch_size].astype(np.float32)
             )
             residual = (batch - model(batch)).cpu().numpy()
-            vectors = residual.reshape(-1, N_MELS, CONTEXT_FRAMES).reshape(
-                -1, CONTEXT_FRAMES
-            ).astype(np.float64)
+            vectors = (
+                residual.reshape(-1, CONTEXT_FRAMES, N_MELS)
+                .transpose(0, 2, 1)
+                .reshape(-1, CONTEXT_FRAMES)
+                .astype(np.float64)
+            )
             count += len(vectors)
             total += np.sum(vectors, axis=0)
             cross += vectors.T @ vectors
