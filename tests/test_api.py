@@ -258,6 +258,14 @@ def test_score_endpoint_uses_registered_matching_baseline(tmp_path):
     model = register_model(tmp_path / "model_registry.sqlite3", artifact)
 
     client = TestClient(create_app(tmp_path))
+    model_listing = client.get("/api/v1/models")
+    assert model_listing.status_code == 200
+    listed_model = model_listing.json()["items"][0]
+    assert listed_model["id"] == model["id"]
+    assert listed_model["status"] == "research_unvalidated"
+    assert "artifact_path" not in listed_model
+    assert "artifact_sha256" not in listed_model
+
     asset = client.post(
         "/api/v1/assets",
         json={"name": "Baseline test asset", "compressor_family": "reciprocating"},
