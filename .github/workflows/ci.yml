@@ -92,6 +92,25 @@ jobs:
           name: iitk-official-archive-audit
           path: iitk-official-archive-audit.json
           if-no-files-found: error
+      - name: Enforce archive audit and license gates
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          report = json.loads(Path("iitk-official-archive-audit.json").read_text(encoding="utf-8"))
+          assert report["ready_for_training"], "Official archive structure or WAV metadata failed audit"
+          license_text = report["license_text"]
+          required_terms = (
+              "Redistribution and use of this dataset",
+              "must retain the above copyright notice",
+              "must be accompanied by the following citation",
+              "AS IS",
+          )
+          missing = [term for term in required_terms if term not in license_text]
+          assert not missing, f"Archive license review gate failed: {missing}"
+          print("Archive structure and BSD-style license terms verified.")
+          PY
       - name: Install supervised audio benchmark dependencies
         run: |
           python -m pip install --upgrade pip
