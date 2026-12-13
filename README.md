@@ -133,3 +133,8 @@ Every change should be committed to this repository. GitHub Actions runs the aut
 ## License
 
 License to be selected before public redistribution of code or datasets. Dataset licenses and attribution requirements must be respected independently.
+
+
+## Healthy-baseline research workbench
+
+A curated healthy-only baseline trainer is available in `compressor_ai.training`. It requires explicit healthy labels, one compressor family and operating condition, at least three distinct sessions, and at least two machines. It records source SHA-256 hashes and writes an integrity-checked JSON artifact. Artifacts remain `research_unvalidated`; scoring reports acoustic deviation only and never names a fault. Independent holdout evaluation grouped by machine and session is required before operational use.
