@@ -114,6 +114,16 @@ type SpectralSummary = {
   band_energy_ratio: { band: string; lower_hz: number; upper_hz: number; energy_ratio: number }[];
   interpretation: string;
 };
+type Spectrogram = {
+  status: string;
+  frequency_bins_hz: number[];
+  time_bins_seconds: number[];
+  values: number[][];
+  frequency_bin_count: number;
+  time_bin_count: number;
+  normalization: string;
+  interpretation: string;
+};
 type LiveChunk = {
   chunk_id: string;
   sequence: number;
@@ -128,6 +138,7 @@ type LiveChunk = {
     message: string;
     persistence_candidate?: boolean;
     spectral_analysis?: SpectralSummary;
+    spectrogram?: Spectrogram;
     frame_summary?: { flagged_frame_count?: number; flagged_frame_ratio?: number; longest_consecutive_flagged_frames?: number };
   };
 };
@@ -719,6 +730,18 @@ function App() {
                 </div>)}
               </div>
               <p>{spectral.interpretation}</p>
+            </div>;
+          })()}
+          {liveChunks.at(-1)?.decision.spectrogram && (() => {
+            const spectrogram = liveChunks.at(-1)!.decision.spectrogram!;
+            return <div className="live-spectrogram-panel">
+              <div className="live-chunk-heading"><strong>Live time-frequency spectrogram</strong><span>{spectrogram.frequency_bin_count} × {spectrogram.time_bin_count} bins</span></div>
+              <div className="spectrogram-axis-labels"><span>High frequency</span><span>Low frequency</span></div>
+              <div className="spectrogram-heatmap" role="img" aria-label="Chunk-relative log-power spectrogram; frequency increases from bottom to top and time moves left to right" style={{ gridTemplateColumns: `repeat(${spectrogram.time_bin_count}, minmax(0, 1fr))` }}>
+                {spectrogram.values.slice().reverse().flatMap((row, rowIndex) => row.map((value, columnIndex) => <i key={`${rowIndex}-${columnIndex}`} style={{ opacity: 0.08 + value * 0.92 }} title={`${spectrogram.frequency_bins_hz[spectrogram.frequency_bin_count - rowIndex - 1].toFixed(0)} Hz · ${spectrogram.time_bins_seconds[columnIndex].toFixed(2)} s · ${Math.round(value * 60 - 60)} dB relative`} />))}
+              </div>
+              <div className="spectrogram-time-axis"><span>Earlier</span><span>Time →</span><span>Later</span></div>
+              <p>{spectrogram.interpretation}</p>
             </div>;
           })()}
           <div className="live-chunk-list">

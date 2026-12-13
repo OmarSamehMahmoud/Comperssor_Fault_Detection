@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from compressor_ai.spectral import summarize_spectrum
+from compressor_ai.spectral import summarize_spectrogram, summarize_spectrum
 
 
 def test_spectrum_places_a_tone_in_the_expected_band():
@@ -34,3 +34,38 @@ def test_silent_audio_has_no_usable_spectral_energy():
 def test_spectrum_rejects_invalid_input(samples, sample_rate):
     with pytest.raises(ValueError):
         summarize_spectrum(samples, sample_rate)
+
+
+def test_spectrogram_is_bounded_and_places_tone_in_frequency_axis():
+    sample_rate = 16000
+    time = np.arange(sample_rate * 2) / sample_rate
+    result = summarize_spectrogram(0.5 * np.sin(2 * np.pi * 2000 * time), sample_rate)
+    assert result["status"] == "descriptive_time_frequency_spectrogram"
+    assert result["frequency_bin_count"] <= 48
+    assert result["time_bin_count"] <= 64
+    assert len(result["values"]) == result["frequency_bin_count"]
+    assert all(len(row) == result["time_bin_count"] for row in result["values"])
+    peak_row = int(np.argmax(np.mean(result["values"], axis=1)))
+    assert result["frequency_bins_hz"][peak_row] == pytest.approx(2000, abs=300)
+    assert max(max(row) for row in result["values"]) == pytest.approx(1.0)
+
+
+def test_spectrogram_silence_returns_zero_energy_map():
+    result = summarize_spectrogram(np.zeros(16000), 16000)
+    assert result["status"] == "insufficient_spectral_energy"
+    assert all(value == 0.0 for row in result["values"] for value in row)
+
+
+@pytest.mark.parametrize(
+    ("samples", "sample_rate", "kwargs"),
+    [
+        (np.array([]), 16000, {}),
+        (np.ones(100), 0, {}),
+        (np.ones(100), 16000, {"max_frequency_bins": 0}),
+        (np.ones(32), 16000, {}),
+        (np.array([np.inf] * 100), 16000, {}),
+    ],
+)
+def test_spectrogram_rejects_invalid_input(samples, sample_rate, kwargs):
+    with pytest.raises(ValueError):
+        summarize_spectrogram(samples, sample_rate, **kwargs)

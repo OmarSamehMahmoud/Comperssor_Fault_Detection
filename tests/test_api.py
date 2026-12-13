@@ -542,6 +542,10 @@ def test_live_monitoring_session_chunk_ingest_and_stop(tmp_path):
     assert chunk_body["temporal_summary"]["observed_chunks"] == 1
     assert chunk_body["decision"]["spectral_analysis"]["status"] == "descriptive_spectral_summary"
     assert chunk_body["decision"]["spectral_analysis"]["band_energy_ratio"]
+    spectrogram = chunk_body["decision"]["spectrogram"]
+    assert spectrogram["status"] == "descriptive_time_frequency_spectrogram"
+    assert spectrogram["frequency_bin_count"] <= 48
+    assert spectrogram["time_bin_count"] <= 64
     assert chunk_body["decision"]["status"] == "research_screening_only"
     assert chunk_body["decision"]["fault_diagnosis"] is None
 

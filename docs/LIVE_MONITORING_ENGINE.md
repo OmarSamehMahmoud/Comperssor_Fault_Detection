@@ -68,3 +68,22 @@ Only one running session is permitted per asset. A stopped session cannot accept
 - Unknown sounds must remain unknown/anomalous candidates; do not map them to a named fault without labeled, representative, independently evaluated data.
 - Microphone position, distance, gain, sample rate, speed, load, and environmental noise can change the measured features. Record and control these conditions during data collection.
 - Validate false-alarm and missed-detection rates on machine/session-disjoint field data before operational use.
+
+
+## Bounded time-frequency spectrogram
+
+Each accepted live chunk includes a compact STFT-based spectrogram in
+`decision.spectrogram`. A Hann window and 50% hop are used; the power matrix is
+reduced to at most 48 frequency rows × 64 time columns. Values are normalized
+within the current chunk to a 60 dB log-power display range, so the heatmap is
+useful for visual inspection but is not an absolute-level comparison between
+chunks. The dashboard renders frequency low-to-high vertically and time
+left-to-right. Silent chunks return a zero-valued map with an
+`insufficient_spectral_energy` status.
+
+This is descriptive DSP, not acoustic signature learning and not a fault
+classifier. A learned reference signature must be trained only from verified
+healthy recordings, with independent machines/sessions and matched RPM/load,
+microphone, and operating condition. Until that reference dataset and its
+evaluation protocol exist, the platform must not label a pattern as a named
+fault.
