@@ -22,9 +22,9 @@ def test_bearing_characteristic_frequencies_use_geometry_and_measured_rpm():
     )
     shaft = by_id(result, "shaft_rotation")["frequency_hz"]
     assert shaft == 30.0
-    assert by_id(result, "bearing_ftf")["frequency_hz"] == pytest.approx(13.5)
-    assert by_id(result, "bearing_bpfo")["frequency_hz"] == pytest.approx(108.0)
-    assert by_id(result, "bearing_bpfi")["frequency_hz"] == pytest.approx(132.0)
+    assert by_id(result, "bearing_ftf")["frequency_hz"] == pytest.approx(12.0)
+    assert by_id(result, "bearing_bpfo")["frequency_hz"] == pytest.approx(96.0)
+    assert by_id(result, "bearing_bpfi")["frequency_hz"] == pytest.approx(144.0)
     assert by_id(result, "bearing_bsf")["frequency_hz"] == pytest.approx(72.0)
     assert result["interpretation"]["fault_diagnosis"] is None
 
@@ -90,7 +90,7 @@ def test_frequency_calculation_api_returns_theoretical_references(tmp_path):
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "theoretical_calculation_only"
-    assert by_id(body, "bearing_bpfo")["frequency_hz"] == pytest.approx(108)
+    assert by_id(body, "bearing_bpfo")["frequency_hz"] == pytest.approx(96)
     assert body["interpretation"]["detected_peaks"] is False
 
 
