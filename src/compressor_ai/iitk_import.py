@@ -38,7 +38,9 @@ def build_iitk_manifest(
     importer deliberately does not infer or grant usage rights. The source
     describes one physical single-stage reciprocating compressor, so every
     sample receives the same machine ID; this dataset cannot support a
-    machine-disjoint train/validation/test split on its own.
+    machine-disjoint train/validation/test split on its own. Both the original
+    50 kHz / 5 s form and the documented 16 kHz / 3.125 s resampled release
+    are accepted; all other sample-rate/frame-count combinations are rejected.
     """
     root = Path(dataset_root).resolve()
     if not root.is_dir():
@@ -75,13 +77,19 @@ def build_iitk_manifest(
 
         for audio_path in audio_files:
             metadata = inspect_audio(audio_path)
-            if metadata["sample_rate"] != 16000:
-                raise ValueError(f"{audio_path}: expected 16000 Hz, got {metadata['sample_rate']}")
-            if metadata["channels"] != 1:
-                raise ValueError(f"{audio_path}: expected mono audio, got {metadata['channels']} channels")
-            if abs(metadata["duration_seconds"] - 3.125) > 0.02:
+            audio_signature = (metadata["sample_rate"], metadata["frames"])
+            supported_signatures = {
+                (16000, 50000),  # MathWorks 16 kHz resampled release
+                (50000, 250000),  # Original 50 kHz recordings described in the source paper
+            }
+            if audio_signature not in supported_signatures:
                 raise ValueError(
-                    f"{audio_path}: expected 3.125 s, got {metadata['duration_seconds']:.4f} s"
+                    f"{audio_path}: unsupported audio signature {audio_signature}; "
+                    "expected (16000 Hz, 50000 frames) or (50000 Hz, 250000 frames)"
+                )
+            if metadata["channels"] != 1:
+                raise ValueError(
+                    f"{audio_path}: expected mono audio, got {metadata['channels']} channels"
                 )
 
             relative_path = audio_path.relative_to(root).as_posix()
