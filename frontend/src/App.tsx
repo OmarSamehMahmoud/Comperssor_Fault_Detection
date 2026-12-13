@@ -165,6 +165,7 @@ function App() {
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const processorRef = useRef<ScriptProcessorNode | null>(null);
   const sourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
+  const silentGainRef = useRef<GainNode | null>(null);
   const sampleBuffersRef = useRef<Float32Array[]>([]);
   const sampleCountRef = useRef(0);
   const uploadQueueRef = useRef<Promise<void>>(Promise.resolve());
@@ -226,6 +227,11 @@ function App() {
       .catch(() => { if (!cancelled) setSelectedScreening(null); });
     return () => { cancelled = true; };
   }, [selectedEventId, events]);
+
+  useEffect(() => {
+    const selectedModel = models.find((model) => model.id === selectedModelId);
+    if (selectedModel) setLiveCondition(selectedModel.operating_condition);
+  }, [selectedModelId, models]);
 
   useEffect(() => {
     const selectedAsset = assets.find((asset) => asset.id === selectedAssetId);
@@ -338,10 +344,12 @@ function App() {
   function releaseMicrophone() {
     processorRef.current?.disconnect();
     sourceRef.current?.disconnect();
+    silentGainRef.current?.disconnect();
     mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
     void audioContextRef.current?.close();
     processorRef.current = null;
     sourceRef.current = null;
+    silentGainRef.current = null;
     mediaStreamRef.current = null;
     audioContextRef.current = null;
     setLiveMicActive(false);
@@ -400,7 +408,8 @@ function App() {
         }
       };
       source.connect(processor);
-      processor.connect(context.destination);
+      processor.connect(silentGain);
+      silentGain.connect(context.destination);
       setLiveMicActive(true);
     } catch (cause) {
       releaseMicrophone();
@@ -434,6 +443,7 @@ function App() {
   useEffect(() => () => {
     processorRef.current?.disconnect();
     sourceRef.current?.disconnect();
+    silentGainRef.current?.disconnect();
     mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
     void audioContextRef.current?.close();
   }, []);
@@ -496,6 +506,7 @@ function App() {
           <a className="nav-item selected" href="#overview"><span>◫</span> Fleet overview</a>
           <a className="nav-item" href="#assets"><span>▦</span> Compressor assets</a>
           <a className="nav-item" href="#events"><span>◉</span> Event inbox</a>
+          <a className="nav-item" href="#live-monitor"><span>◉</span> Live monitoring</a>
           <a className="nav-item" href="#analysis"><span>⌁</span> Acoustic analysis</a>
           <a className="nav-item muted" href="#models"><span>✳</span> AI workbench</a>
         </nav>
