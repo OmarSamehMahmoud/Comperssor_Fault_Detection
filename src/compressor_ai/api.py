@@ -262,11 +262,11 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
     @app.post("/api/v1/audio/frequency-compare")
     async def compare_audio_frequency_signatures(
         file: UploadFile = File(...),  # noqa: B008
-        rpm: float = Form(...),  # noqa: B008
-        tolerance_hz: float = Form(...),  # noqa: B008
-        bearing_geometry: str | None = Form(default=None),  # noqa: B008
-        passing_element_count: int | None = Form(default=None),  # noqa: B008
-        gear_geometry: str | None = Form(default=None),  # noqa: B008
+        rpm: float = Form(...),
+        tolerance_hz: float = Form(...),
+        bearing_geometry: str | None = Form(default=None),
+        passing_element_count: int | None = Form(default=None),
+        gear_geometry: str | None = Form(default=None)
     ) -> dict[str, Any]:
         """Compare theoretical references with measured audio peaks using explicit tolerance."""
         if not np.isfinite(rpm) or not 1 <= rpm <= 200000:
