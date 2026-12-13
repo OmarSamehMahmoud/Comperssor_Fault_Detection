@@ -12,6 +12,7 @@ from compressor_ai.training import (
     train_healthy_baseline,
 )
 
+
 def write_audio(path, frequency):
     rate = 8000
     t = np.arange(rate * 2) / rate
