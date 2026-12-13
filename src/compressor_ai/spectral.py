@@ -148,3 +148,54 @@ def summarize_spectrogram(
             "not comparable as an absolute level across recordings, and does not identify faults."
         ),
     }
+
+
+def detect_spectral_peaks(
+    samples: NDArray[np.generic],
+    sample_rate: int,
+    *,
+    max_peaks: int = 30,
+) -> dict[str, object]:
+    """Return strongest local maxima from the averaged spectrum.
+
+    Peak ranking is descriptive and intentionally has no universal amplitude
+    threshold. Peaks are not fault evidence without context and validation.
+    """
+    audio = _audio_array(samples, sample_rate)
+    if isinstance(max_peaks, bool) or not isinstance(max_peaks, int) or not 1 <= max_peaks <= 200:
+        raise ValueError("max_peaks must be an integer between 1 and 200")
+    frame_size = min(8192, audio.size)
+    if frame_size < 32:
+        raise ValueError("audio chunk is too short for peak analysis")
+    hop = max(1, frame_size // 2)
+    starts = range(0, audio.size - frame_size + 1, hop)
+    frames = np.stack([audio[start:start + frame_size] for start in starts])
+    window = np.hanning(frame_size)
+    power = np.mean(np.abs(np.fft.rfft(frames * window, axis=1)) ** 2, axis=0)
+    frequencies = np.fft.rfftfreq(frame_size, d=1.0 / sample_rate)
+    if power.size < 3 or float(np.max(power)) <= 0:
+        return {
+            "status": "insufficient_spectral_energy",
+            "frequency_resolution_hz": float(sample_rate / frame_size),
+            "peaks": [],
+        }
+    indices = np.flatnonzero((power[1:-1] > power[:-2]) & (power[1:-1] >= power[2:])) + 1
+    indices = indices[frequencies[indices] > 0]
+    ranked = sorted(indices.tolist(), key=lambda index: float(power[index]), reverse=True)[:max_peaks]
+    strongest = float(np.max(power))
+    peaks = [
+        {
+            "frequency_hz": float(frequencies[index]),
+            "relative_power": float(power[index] / strongest),
+        }
+        for index in ranked
+    ]
+    return {
+        "status": "descriptive_spectral_peak_list",
+        "frequency_resolution_hz": float(sample_rate / frame_size),
+        "peaks": peaks,
+        "interpretation": (
+            "Peaks are ranked local maxima from this recording. No universal amplitude "
+            "threshold is applied; a listed peak is not evidence of a fault."
+        ),
+    }
