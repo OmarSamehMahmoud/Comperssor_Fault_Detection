@@ -11,6 +11,24 @@ type Asset = {
   operating_status: string;
 };
 
+type AnalysisItem = {
+  id: string;
+  created_at: string;
+  compressor_family: string;
+  original_filename: string;
+  sample_rate: number;
+  channels: number;
+  duration_seconds: number;
+};
+
+type AnalysisResult = {
+  analysis_id: string;
+  recording: { filename: string; sample_rate: number; channels: number; duration_seconds: number };
+  quality: Record<string, number>;
+  features: Record<string, { mean: number; max: number }>;
+  decision: { status: string; message: string };
+};
+
 type EventItem = {
   id: string;
   asset_id?: string | null;
@@ -38,6 +56,11 @@ function App() {
   const [assetName, setAssetName] = useState("");
   const [family, setFamily] = useState("reciprocating");
   const [location, setLocation] = useState("");
+  const [selectedAssetId, setSelectedAssetId] = useState("");
+  const [assetHistory, setAssetHistory] = useState<AnalysisItem[]>([]);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [analysisResult, setAnalysisResult] = useState<AnalysisResult | null>(null);
+  const [analysisBusy, setAnalysisBusy] = useState(false);
 
   const refresh = useCallback(async () => {
     setError("");
@@ -58,6 +81,7 @@ function App() {
       setApiOnline(health.status === "ok");
       setAssets(assetData.items);
       setEvents(eventData.items);
+      setSelectedAssetId((current) => current || assetData.items[0]?.id || "");
     } catch (cause) {
       setApiOnline(false);
       setError(cause instanceof Error ? cause.message : "Could not connect to the local API.");
@@ -69,6 +93,52 @@ function App() {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  useEffect(() => {
+    if (!selectedAssetId) {
+      setAssetHistory([]);
+      return;
+    }
+    let cancelled = false;
+    fetch("/api/v1/assets/" + selectedAssetId + "/analyses")
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Could not load asset analysis history.");
+        return response.json();
+      })
+      .then((data) => { if (!cancelled) setAssetHistory(data.items); })
+      .catch((cause: unknown) => {
+        if (!cancelled) setError(cause instanceof Error ? cause.message : "History unavailable.");
+      });
+    return () => { cancelled = true; };
+  }, [selectedAssetId, assets]);
+
+  async function analyzeRecording(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedFile) { setError("Choose an audio recording first."); return; }
+    const selectedAsset = assets.find((item) => item.id === selectedAssetId);
+    if (!selectedAsset) { setError("Register or select a compressor asset first."); return; }
+    setAnalysisBusy(true);
+    setError("");
+    setAnalysisResult(null);
+    const form = new FormData();
+    form.append("file", selectedFile);
+    form.append("compressor_family", selectedAsset.compressor_family);
+    form.append("asset_id", selectedAsset.id);
+    try {
+      const response = await fetch("/api/v1/audio/analyze", { method: "POST", body: form });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || "Audio analysis failed.");
+      setAnalysisResult(data);
+      setSelectedFile(null);
+      const fileInput = document.getElementById("audio-file") as HTMLInputElement | null;
+      if (fileInput) fileInput.value = "";
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Audio analysis failed.");
+    } finally {
+      setAnalysisBusy(false);
+    }
+  }
 
   async function addAsset(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -128,7 +198,7 @@ function App() {
           <a className="nav-item selected" href="#overview"><span>◫</span> Fleet overview</a>
           <a className="nav-item" href="#assets"><span>▦</span> Compressor assets</a>
           <a className="nav-item" href="#events"><span>◉</span> Event inbox</a>
-          <a className="nav-item muted" href="#analysis"><span>⌁</span> Acoustic analysis</a>
+          <a className="nav-item" href="#analysis"><span>⌁</span> Acoustic analysis</a>
           <a className="nav-item muted" href="#models"><span>✳</span> AI workbench</a>
         </nav>
         <div className="sidebar-bottom">
@@ -216,9 +286,64 @@ function App() {
           </article>
         </section>
 
-        <section className="notice-panel" id="analysis">
-          <div className="notice-icon">⌁</div>
-          <div><strong>Acoustic analysis is in foundation mode</strong><p>Recordings can be inspected and acoustic features are stored. Automated anomaly alerts and named fault diagnosis remain disabled until compressor-family models are trained and independently validated.</p></div>
+        <section className="analysis-workspace" id="analysis">
+          <div className="section-heading"><div><span className="eyebrow">SIGNAL INSPECTION</span><h2>Acoustic analysis lab</h2><p>Upload a short recording and inspect its signal quality and extracted acoustic features.</p></div><span className="research-tag">NO FAULT CLASSIFIER ENABLED</span></div>
+          <div className="content-grid analysis-grid">
+            <article className="panel">
+              <div className="panel-heading"><div><span className="eyebrow">NEW INSPECTION</span><h3>Analyze recording</h3></div></div>
+              <form className="analysis-form" onSubmit={analyzeRecording}>
+                <label>Compressor asset
+                  <select required value={selectedAssetId} onChange={(event) => { setSelectedAssetId(event.target.value); setAnalysisResult(null); }}>
+                    <option value="">Select a registered compressor</option>
+                    {assets.map((asset) => <option key={asset.id} value={asset.id}>{asset.name} · {asset.compressor_family.replaceAll("_", " ")}</option>)}
+                  </select>
+                </label>
+                <label>Audio file
+                  <input id="audio-file" type="file" accept=".wav,.flac,.ogg,.aiff,.aif,audio/*" required onChange={(event) => setSelectedFile(event.target.files?.[0] || null)} />
+                  <small>WAV, FLAC, OGG or AIFF · up to 25 MiB · maximum 60 seconds</small>
+                </label>
+                <button className="primary-button" type="submit" disabled={analysisBusy || !selectedAssetId || !selectedFile}>{analysisBusy ? "Analyzing recording…" : "Run acoustic inspection"}</button>
+              </form>
+              {analysisResult && <div className="analysis-result">
+                <div className="result-title"><strong>Inspection complete</strong><span className="status-tag acknowledged">Analysis only</span></div>
+                <div className="result-metrics">
+                  <div><small>DURATION</small><strong>{analysisResult.recording.duration_seconds.toFixed(2)} s</strong></div>
+                  <div><small>SAMPLE RATE</small><strong>{(analysisResult.recording.sample_rate / 1000).toFixed(1)} kHz</strong></div>
+                  <div><small>CHANNELS</small><strong>{analysisResult.recording.channels}</strong></div>
+                  <div><small>RMS LEVEL</small><strong>{analysisResult.quality.rms.toFixed(4)}</strong></div>
+                  <div><small>PEAK AMPLITUDE</small><strong>{analysisResult.quality.peak_amplitude.toFixed(4)}</strong></div>
+                  <div><small>CLIPPED SAMPLES</small><strong>{(analysisResult.quality.clipped_sample_fraction * 100).toFixed(2)}%</strong></div>
+                </div>
+                <audio controls preload="metadata" src={"/api/v1/analyses/" + analysisResult.analysis_id + "/recording"} />
+                <p className="analysis-disclaimer">{analysisResult.decision.message}</p>
+              </div>}
+            </article>
+            <article className="panel">
+              <div className="panel-heading"><div><span className="eyebrow">ASSET CONTEXT</span><h3>Selected compressor</h3></div></div>
+              {assets.find((asset) => asset.id === selectedAssetId) ? (
+                <div className="asset-detail">
+                  <strong>{assets.find((asset) => asset.id === selectedAssetId)?.name}</strong>
+                  <span>{assets.find((asset) => asset.id === selectedAssetId)?.compressor_family.replaceAll("_", " ")}</span>
+                  <small>{assets.find((asset) => asset.id === selectedAssetId)?.location || "Location not set"}</small>
+                  <div className="history-heading">Recording history <span>{assetHistory.length}</span></div>
+                  {assetHistory.length === 0 ? <div className="history-empty">No recordings for this compressor yet.</div> : assetHistory.map((item) => (
+                    <div className="history-item" key={item.id}>
+                      <div><strong>{item.original_filename}</strong><small>{new Date(item.created_at).toLocaleString()} · {item.duration_seconds.toFixed(1)} s</small></div>
+                      <audio controls preload="none" src={"/api/v1/analyses/" + item.id + "/recording"} />
+                    </div>
+                  ))}
+                </div>
+              ) : <div className="empty-state"><strong>No asset selected</strong><span>Register a compressor first, then associate recordings with it.</span></div>}
+            </article>
+          </div>
+          {analysisResult && <article className="panel feature-panel">
+            <div className="panel-heading"><div><span className="eyebrow">DSP FEATURE SUMMARY</span><h3>Extracted acoustic features</h3></div><span className="count-badge">{Object.keys(analysisResult.features).length} features</span></div>
+            <div className="feature-grid">{Object.entries(analysisResult.features).map(([name, values]) => <div className="feature-tile" key={name}><span>{name.replaceAll("_", " ")}</span><strong>{values.mean.toFixed(4)}</strong><small>Maximum {values.max.toFixed(4)}</small></div>)}</div>
+          </article>}
+        </section>
+        <section className="notice-panel">
+          <div className="notice-icon">ⓘ</div>
+          <div><strong>Inspection is not a fault diagnosis</strong><p>Signal quality and DSP features are calculated and stored. Anomaly alerts and named fault diagnosis remain disabled until compressor-family models are trained and independently validated.</p></div>
           <span className="research-tag">MODEL VALIDATION PENDING</span>
         </section>
         <footer>LOCAL-FIRST INDUSTRIAL AI <span>·</span> UNIVERSAL COMPRESSOR ACOUSTIC INTELLIGENCE</footer>
