@@ -4,6 +4,7 @@ Band powers are descriptive signal measurements, not fault signatures.
 """
 
 import numpy as np
+from numpy.typing import NDArray
 
 
 BANDS_HZ = (
@@ -16,7 +17,7 @@ BANDS_HZ = (
 )
 
 
-def summarize_spectrum(samples: np.ndarray, sample_rate: int) -> dict[str, object]:
+def summarize_spectrum(samples: NDArray[np.generic], sample_rate: int) -> dict[str, object]:
     """Summarize averaged short-time power spectrum and normalized band energy."""
     audio = np.asarray(samples, dtype=np.float64).reshape(-1)
     if audio.size == 0 or not np.all(np.isfinite(audio)):
