@@ -49,7 +49,7 @@ Phase 1 progress: the initial Dataset Manager is implemented and covered by unit
 - [x] Audit previously discussed upstream repositories and document safe reuse decisions.
 - [x] First offline analysis API: upload, validate, extract acoustic features, and persist metadata/results in SQLite.
 - [x] Initial asset registry and event workflow API with SQLite persistence and lifecycle tests.
-- [x] Initial React + TypeScript fleet overview, asset registration, event inbox, and status updates; detailed asset pages, charts, playback, and UI tests remain.
+- [x] React + TypeScript fleet overview, asset registration, event inbox, status updates, acoustic upload/inspection, extracted feature summaries, audio playback, and per-asset recording history; detailed asset trends, waveform visualization, and UI tests remain.
 - [ ] Live microphone capture and streaming analysis.
 - [ ] Model registry, experiment tracking, approval, and rollback.
 - [ ] User roles, audit log, backup/restore, and packaged deployment.
