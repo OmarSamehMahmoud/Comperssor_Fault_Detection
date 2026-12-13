@@ -50,3 +50,27 @@ def test_temporal_summary_preserves_operating_metadata():
     ])
     assert result["rpm_samples"] == [1750, 1800, 1850]
     assert result["load_percent_samples"] == [65.0, 65.0, 65.0]
+
+
+def test_temporal_summary_flags_changed_operating_context():
+    samples = [
+        _sample(1, 1.0, False, 1600),
+        _sample(2, 1.2, False, 1700),
+        _sample(3, 1.1, False, 1800),
+    ]
+    samples[0]["load_percent"] = 40.0
+    samples[1]["load_percent"] = 55.0
+    samples[2]["load_percent"] = 70.0
+    result = summarize_temporal_samples(samples)
+    assert result["operating_context_status"] == "changed_during_window"
+    assert result["rpm_spread_percent"] > 5
+    assert result["load_spread_points"] == 30.0
+
+
+def test_temporal_summary_marks_missing_operating_context_incomplete():
+    result = summarize_temporal_samples([
+        _sample(1, 1.0, False, None),
+        _sample(2, 1.1, False, None),
+        _sample(3, 1.2, False, None),
+    ])
+    assert result["operating_context_status"] == "incomplete"
