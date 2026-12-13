@@ -104,7 +104,8 @@ def run_benchmark(
     report = evaluate_feature_table(frame, folds=folds, seed=seed)
     destination = Path(output_dir)
     destination.mkdir(parents=True, exist_ok=True)
-    (destination / "iitk_feature_benchmark.json").write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\\n", encoding="utf-8")
+    report_file = destination / "iitk_feature_benchmark.json"
+    report_file.write_text(json.dumps(report, indent=2, ensure_ascii=False) + chr(10), encoding="utf-8")
     return report
 
 if __name__ == "__main__":
