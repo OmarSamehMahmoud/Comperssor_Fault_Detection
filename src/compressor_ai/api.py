@@ -4,18 +4,18 @@ from __future__ import annotations
 
 import io
 import json
-from contextlib import closing
 import os
 import sqlite3
 import uuid
+from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import soundfile as sf
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from pydantic import BaseModel
+from fastapi import Body, FastAPI, File, Form, HTTPException, UploadFile
+from pydantic import BaseModel, Field
 
 from compressor_ai.audio import frame_audio, validate_audio
 from compressor_ai.features import extract_features
@@ -29,6 +29,28 @@ class HealthResponse(BaseModel):
     status: str
     service: str
     version: str
+
+
+class AssetCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    compressor_family: str = Field(min_length=1, max_length=80)
+    manufacturer: str | None = Field(default=None, max_length=120)
+    model: str | None = Field(default=None, max_length=120)
+    serial_number: str | None = Field(default=None, max_length=120)
+    location: str | None = Field(default=None, max_length=200)
+    operating_status: str = "active"
+
+
+class EventCreate(BaseModel):
+    asset_id: str | None = None
+    analysis_id: str | None = None
+    title: str = Field(min_length=1, max_length=160)
+    description: str = Field(default="", max_length=2000)
+    severity: str = "medium"
+
+
+class EventUpdate(BaseModel):
+    status: str
 
 
 def _database(data_dir: Path) -> sqlite3.Connection:
@@ -52,6 +74,18 @@ def _database(data_dir: Path) -> sqlite3.Connection:
         )
         """
     )
+    connection.execute("""CREATE TABLE IF NOT EXISTS assets (
+        id TEXT PRIMARY KEY, name TEXT NOT NULL, compressor_family TEXT NOT NULL,
+        manufacturer TEXT, model TEXT, serial_number TEXT, location TEXT,
+        operating_status TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+    )""")
+    connection.execute("""CREATE TABLE IF NOT EXISTS events (
+        id TEXT PRIMARY KEY, asset_id TEXT, analysis_id TEXT, title TEXT NOT NULL,
+        description TEXT NOT NULL, severity TEXT NOT NULL, status TEXT NOT NULL,
+        created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+        FOREIGN KEY(asset_id) REFERENCES assets(id),
+        FOREIGN KEY(analysis_id) REFERENCES analyses(id)
+    )""")
     connection.commit()
     return connection
 
@@ -83,7 +117,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
 
     @app.post("/api/v1/audio/analyze")
     async def analyze_audio(
-        file: UploadFile = File(...),
+        file: UploadFile = File(...),  # noqa: B008
         compressor_family: str = Form(...),
         asset_id: str | None = Form(default=None),
     ) -> dict[str, Any]:
@@ -218,6 +252,119 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
         result["features"] = json.loads(result.pop("feature_summary_json"))
         result["quality"] = json.loads(result.pop("quality_json"))
         return result
+
+
+    @app.post("/api/v1/assets", status_code=201)
+    def create_asset(payload: AssetCreate) -> dict[str, Any]:
+        family = payload.compressor_family.strip().lower()
+        name = payload.name.strip()
+        status = payload.operating_status.strip().lower()
+        if not name or not family:
+            raise HTTPException(status_code=422, detail="name and compressor_family are required")
+        if status not in {"active", "inactive", "maintenance"}:
+            raise HTTPException(status_code=422, detail="Invalid operating_status")
+        now = datetime.now(UTC).isoformat()
+        asset = {
+            "id": str(uuid.uuid4()), "name": name, "compressor_family": family,
+            "manufacturer": payload.manufacturer, "model": payload.model,
+            "serial_number": payload.serial_number, "location": payload.location,
+            "operating_status": status, "created_at": now, "updated_at": now,
+        }
+        with closing(_database(root)) as connection:
+            connection.execute("INSERT INTO assets VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", tuple(asset.values()))
+            connection.commit()
+        return asset
+
+    @app.get("/api/v1/assets")
+    def list_assets() -> dict[str, Any]:
+        with closing(_database(root)) as connection:
+            rows = connection.execute("SELECT * FROM assets ORDER BY created_at DESC").fetchall()
+        return {"items": [dict(row) for row in rows], "count": len(rows)}
+
+    @app.get("/api/v1/assets/{asset_id}")
+    def get_asset(asset_id: str) -> dict[str, Any]:
+        with closing(_database(root)) as connection:
+            row = connection.execute("SELECT * FROM assets WHERE id = ?", (asset_id,)).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="Asset not found")
+        return dict(row)
+
+    @app.patch("/api/v1/assets/{asset_id}")
+    def update_asset(asset_id: str, payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        allowed = {"name", "compressor_family", "manufacturer", "model", "serial_number", "location", "operating_status"}
+        if not payload or set(payload) - allowed:
+            raise HTTPException(status_code=422, detail="Provide supported asset fields only")
+        updates = dict(payload)
+        for field in ("name", "compressor_family"):
+            if field in updates:
+                updates[field] = str(updates[field]).strip().lower() if field == "compressor_family" else str(updates[field]).strip()
+                if not updates[field]:
+                    raise HTTPException(status_code=422, detail=f"{field} cannot be empty")
+        if "operating_status" in updates and updates["operating_status"] not in {"active", "inactive", "maintenance"}:
+            raise HTTPException(status_code=422, detail="Invalid operating_status")
+        updates["updated_at"] = datetime.now(UTC).isoformat()
+        assignments = ", ".join(f"{key} = ?" for key in updates)
+        with closing(_database(root)) as connection:
+            cursor = connection.execute(f"UPDATE assets SET {assignments} WHERE id = ?", (*updates.values(), asset_id))
+            connection.commit()
+            row = connection.execute("SELECT * FROM assets WHERE id = ?", (asset_id,)).fetchone()
+        if cursor.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Asset not found")
+        return dict(row)
+
+    @app.post("/api/v1/events", status_code=201)
+    def create_event(payload: EventCreate) -> dict[str, Any]:
+        severity = payload.severity.strip().lower()
+        if severity not in {"low", "medium", "high", "critical"}:
+            raise HTTPException(status_code=422, detail="Invalid severity")
+        now = datetime.now(UTC).isoformat()
+        event = {
+            "id": str(uuid.uuid4()), "asset_id": payload.asset_id,
+            "analysis_id": payload.analysis_id, "title": payload.title.strip(),
+            "description": payload.description.strip(), "severity": severity,
+            "status": "open", "created_at": now, "updated_at": now,
+        }
+        if not event["title"]:
+            raise HTTPException(status_code=422, detail="title cannot be empty")
+        with closing(_database(root)) as connection:
+            if payload.asset_id and connection.execute("SELECT 1 FROM assets WHERE id = ?", (payload.asset_id,)).fetchone() is None:
+                raise HTTPException(status_code=404, detail="Asset not found")
+            if payload.analysis_id and connection.execute("SELECT 1 FROM analyses WHERE id = ?", (payload.analysis_id,)).fetchone() is None:
+                raise HTTPException(status_code=404, detail="Analysis not found")
+            connection.execute("INSERT INTO events VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", tuple(event.values()))
+            connection.commit()
+        return event
+
+    @app.get("/api/v1/events")
+    def list_events(status: str | None = None, limit: int = 100) -> dict[str, Any]:
+        valid_statuses = {"open", "acknowledged", "investigating", "resolved"}
+        if not 1 <= limit <= 500:
+            raise HTTPException(status_code=422, detail="limit must be between 1 and 500")
+        if status and status not in valid_statuses:
+            raise HTTPException(status_code=422, detail="Invalid event status")
+        query = "SELECT * FROM events"
+        params: list[Any] = []
+        if status:
+            query += " WHERE status = ?"
+            params.append(status)
+        query += " ORDER BY created_at DESC LIMIT ?"
+        params.append(limit)
+        with closing(_database(root)) as connection:
+            rows = connection.execute(query, params).fetchall()
+        return {"items": [dict(row) for row in rows], "count": len(rows)}
+
+    @app.patch("/api/v1/events/{event_id}")
+    def update_event(event_id: str, payload: EventUpdate) -> dict[str, Any]:
+        if payload.status not in {"open", "acknowledged", "investigating", "resolved"}:
+            raise HTTPException(status_code=422, detail="Invalid event status")
+        now = datetime.now(UTC).isoformat()
+        with closing(_database(root)) as connection:
+            cursor = connection.execute("UPDATE events SET status = ?, updated_at = ? WHERE id = ?", (payload.status, now, event_id))
+            connection.commit()
+            row = connection.execute("SELECT * FROM events WHERE id = ?", (event_id,)).fetchone()
+        if cursor.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Event not found")
+        return dict(row)
 
     return app
 
