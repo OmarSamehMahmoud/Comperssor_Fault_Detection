@@ -263,7 +263,8 @@ def run_iitk_audio_benchmark(
         "limitations": [
             "All recordings come from one physical compressor.",
             "Session IDs and microphone-position metadata are unavailable.",
-            "The random recording split is exploratory and may contain session-related leakage.",
+            "Exact SHA-256 grouping prevents byte-identical files crossing partitions but does not detect near-duplicates or shared recording sessions.",
+            "The grouped recording-level split is exploratory and may still contain acquisition/session leakage.",
             "Do not claim performance on unseen machines, compressor families, or field installations.",
             "The seven fault labels are seeded states, not per-record teardown-confirmed diagnoses.",
         ],
