@@ -50,7 +50,9 @@ def summarize_temporal_samples(samples: Sequence[dict[str, Any]], *, window_size
         operating_context_status = "stable_within_heuristic_tolerance"
     persistent = len(flags) >= 3 and (ratio >= 0.6 or consecutive >= 3)
     gradual_drift = len(scores) >= 3 and threshold > 0 and slope >= threshold * 0.08 and scores[-1] >= threshold * 0.7
-    if persistent:
+    if operating_context_status == "changed_during_window" and (persistent or gradual_drift or any(flags)):
+        state = "operating_context_changed_review"
+    elif persistent:
         state = "persistent_deviation_candidate"
     elif gradual_drift:
         state = "gradual_drift_candidate"
