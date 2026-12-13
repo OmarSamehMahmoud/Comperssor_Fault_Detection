@@ -49,8 +49,9 @@ def mel_filterbank(sample_rate: int = SAMPLE_RATE) -> np.ndarray:
 def log_mel_frames(samples: np.ndarray, sample_rate: int) -> np.ndarray:
     """Convert mono audio into [time, 128] log-mel power frames."""
     if sample_rate != SAMPLE_RATE:
-        from scipy.signal import resample_poly
         import math
+
+        from scipy.signal import resample_poly
 
         divisor = math.gcd(sample_rate, SAMPLE_RATE)
         samples = resample_poly(
