@@ -28,11 +28,20 @@ This catalog records candidate sources for research and benchmarking. It does **
 - Version reviewed: v2, published 2024-07-01.
 - Equipment: audio from an air compressor operating in a natural industrial environment; the record describes real machine recordings and fourteen unhealthy states.
 - Data: the landing page lists WAV files and approximately 1.1 GB of files for this version.
-- License: Creative Commons Attribution 4.0 International (CC BY 4.0), as stated in the Zenodo record.
-- Label caveat: the landing page exposes normal_id_* and anomaly_id_* filenames, but does not map each anomaly ID to a confirmed mechanical fault. Preserve them as normal/anomaly or unknown until the paper or author-provided metadata verifies the mapping.
+- License: **not verified from the currently accessible record metadata**. Do not infer CC BY 4.0 from Zenodo's default license policy. Confirm the exact record rights and any archive-level terms before use.
+- Label caveat: the landing page exposes normal_id_* and anomaly_id_* filenames, but does not map each anomaly ID to a confirmed mechanical fault. A related 2025 study describes mixing industrial grinding, squealing, and banging noises with healthy compressor sounds at varied SNR. Preserve these as acoustic anomaly/noise examples, not confirmed internal compressor failures.
 - Intended use: healthy-vs-anomalous detection and open-set evaluation; not named-fault diagnosis until labels are independently mapped.
 
-### 3. Hitachi — MIMII Dataset
+### 3. DCASE 2024 — AirCompressor subset
+
+- Evaluation record: https://zenodo.org/records/11363076
+- Additional training record: https://zenodo.org/records/11259435
+- Equipment categories include AirCompressor alongside eight other machine types.
+- Labels: normal/anomalous machine sounds; these are not named mechanical fault diagnoses.
+- License: CC BY-NC-SA 4.0, explicitly stated by the Zenodo records. This is non-commercial research data; do not use it in a commercial product or distribute a model trained on it commercially without obtaining separate permission or confirming an applicable rights basis.
+- Intended use: non-commercial anomaly-detection research and domain-generalization experiments after the AirCompressor subset and file structure are verified.
+
+## 4. Hitachi — MIMII Dataset
 
 - Record: https://zenodo.org/records/3384388
 - DOI: https://doi.org/10.5281/zenodo.3384388
@@ -56,4 +65,4 @@ Before any source is imported into a training run:
 
 ## Current decision
 
-The IITK archive is the preferred first labeled compressor benchmark, subject to checking its archive license and provenance. The Zenodo 2024 record is a useful second anomaly-detection candidate, but its anomaly IDs are not named diagnoses. MIMII is auxiliary only. No dataset has been ingested or redistributed by this repository yet.
+The IITK archive is the preferred first named-fault compressor benchmark, subject to checking its archive license and provenance. The Zenodo 2024 air-compressor record is useful for acoustic anomaly/noise detection, but its anomaly IDs are not named internal faults and its exact license must be verified. DCASE 2024 AirCompressor subsets are non-commercial research candidates only. MIMII is auxiliary only. No dataset has been ingested or redistributed by this repository yet.
