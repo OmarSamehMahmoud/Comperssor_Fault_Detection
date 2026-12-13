@@ -1,8 +1,8 @@
 """Curated healthy-only baseline training with explicit provenance."""
 from __future__ import annotations
+import argparse
 import hashlib
 import json
-import argparse
 from pathlib import Path
 from typing import Any
 import numpy as np
