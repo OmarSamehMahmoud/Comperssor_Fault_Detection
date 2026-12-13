@@ -52,6 +52,13 @@ def main() -> None:
     feature_parser.add_argument("--source", default=None, help="Optional Parquet URL")
     feature_parser.add_argument("--output-dir", type=Path, default=Path("artifacts/iitk_features"))
     feature_parser.add_argument("--folds", type=int, default=5)
+    raw_parser = subparsers.add_parser(
+        "iitk-raw-inspect", help="Inspect the IITK raw Parquet schema and sample values"
+    )
+    raw_parser.add_argument("--source", default=None, help="Local Parquet path or URL")
+    raw_parser.add_argument("--sample-rows", type=int, default=3)
+    raw_parser.add_argument("--output", type=Path)
+
     validate_parser = subparsers.add_parser(
         "validate", help="Validate manifest metadata, family IDs, licenses, and optional audio files"
     )
@@ -108,6 +115,20 @@ def main() -> None:
         report_path = args.output_dir / "iitk_feature_benchmark.json"
         print(f"Report: {report_path}")
         return
+    if args.command == "iitk-raw-inspect":
+        from compressor_ai.iitk_raw_inspect import RAW_DATASET_URL, inspect_raw_parquet
+
+        report = inspect_raw_parquet(
+            source=args.source or RAW_DATASET_URL,
+            sample_rows=args.sample_rows,
+        )
+        rendered = json.dumps(report, indent=2, ensure_ascii=False)
+        if args.output:
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            args.output.write_text(rendered + "\\n", encoding="utf-8")
+        print(rendered)
+        return
+
     if args.command == "validate":
         if args.verify_files and args.dataset_root is None:
             parser.error("--dataset-root is required with --verify-files")
