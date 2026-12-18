@@ -6,6 +6,7 @@ import io
 import json
 import os
 import sqlite3
+import threading
 import uuid
 from contextlib import closing
 from datetime import UTC, datetime
@@ -31,6 +32,52 @@ from compressor_ai.training import score_audio
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 MAX_DURATION_SECONDS = 60.0
 ALLOWED_SUFFIXES = {".wav", ".flac", ".ogg", ".aiff", ".aif"}
+
+
+_IITK_CNN_CACHE_LOCK = threading.Lock()
+_IITK_CNN_CACHE: dict[tuple[str, int, int], tuple[Any, list[str]]] = {}
+
+
+def _load_iitk_cnn_model(model_path: Path) -> tuple[Any, list[str]]:
+    """Load the optional research CNN once per artifact version.
+
+    The cache key includes file modification time and size so replacing the
+    checkpoint automatically invalidates the in-memory model.
+    """
+    import torch
+    from compressor_ai.iitk_cnn_benchmark import CompactLogMelCNN
+
+    stat = model_path.stat()
+    cache_key = (str(model_path), stat.st_mtime_ns, stat.st_size)
+    with _IITK_CNN_CACHE_LOCK:
+        cached = _IITK_CNN_CACHE.get(cache_key)
+        if cached is not None:
+            return cached
+
+        checkpoint = torch.load(model_path, map_location="cpu", weights_only=True)
+        if not isinstance(checkpoint, dict):
+            raise ValueError("Model checkpoint must be a dictionary")
+        if checkpoint.get("architecture") != "CompactLogMelCNN":
+            raise ValueError("Unsupported model architecture")
+        if checkpoint.get("sample_rate_hz") != 16000 or checkpoint.get("sample_count") != 50000:
+            raise ValueError("Model audio configuration is incompatible")
+        classes = checkpoint.get("classes")
+        if not isinstance(classes, list) or len(classes) != 8 or not all(
+            isinstance(label, str) for label in classes
+        ):
+            raise ValueError("Model class metadata is invalid")
+        state_dict = checkpoint.get("state_dict")
+        if not isinstance(state_dict, dict):
+            raise ValueError("Model state_dict is invalid")
+
+        model = CompactLogMelCNN(class_count=len(classes))
+        model.load_state_dict(state_dict, strict=True)
+        model.eval()
+        # Keep only the current artifact version to avoid stale model buildup.
+        _IITK_CNN_CACHE.clear()
+        _IITK_CNN_CACHE[cache_key] = (model, classes)
+        return model, classes
+
 
 
 class HealthResponse(BaseModel):
@@ -436,21 +483,9 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
             raise HTTPException(status_code=400, detail="Audio contains non-finite samples.")
         try:
             import torch
-            from compressor_ai.iitk_cnn_benchmark import CompactLogMelCNN, extract_logmel_image
+            from compressor_ai.iitk_cnn_benchmark import extract_logmel_image
 
-            checkpoint = torch.load(model_path, map_location="cpu", weights_only=True)
-            if not isinstance(checkpoint, dict):
-                raise ValueError("Model checkpoint must be a dictionary")
-            if checkpoint.get("architecture") != "CompactLogMelCNN":
-                raise ValueError("Unsupported model architecture")
-            if checkpoint.get("sample_rate_hz") != 16000 or checkpoint.get("sample_count") != required_samples:
-                raise ValueError("Model audio configuration is incompatible")
-            classes = checkpoint.get("classes")
-            if not isinstance(classes, list) or len(classes) != 8 or not all(isinstance(x, str) for x in classes):
-                raise ValueError("Model class metadata is invalid")
-            model = CompactLogMelCNN(class_count=len(classes))
-            model.load_state_dict(checkpoint["state_dict"], strict=True)
-            model.eval()
+            model, classes = _load_iitk_cnn_model(model_path)
             feature_image = extract_logmel_image(mono[:required_samples], 16000)
             tensor = torch.from_numpy(feature_image[None, None, :, :])
             with torch.inference_mode():
