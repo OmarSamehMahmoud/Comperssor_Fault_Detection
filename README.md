@@ -216,7 +216,7 @@ Download the `iitk-logmel-cnn` artifact from the successful GitHub Actions run, 
 ```powershell
 python -m pip install -e ".[research-cnn,platform]"
 $env:COMPRESSOR_IITK_CNN_MODEL = (Resolve-Path ".\\artifacts\\iitk_cnn\\iitk_logmel_cnn.pt").Path
-uvicorn compressor_ai.api:run --host 127.0.0.1 --port 8000
+compressor-api
 ```
 
 Open the dashboard and use **Eight-state Log-Mel CNN screening**. The API endpoint is `POST /api/v1/research/iitk-cnn/predict` with a WAV `file` field. It requires 16 kHz audio with at least 3.125 seconds; the first 3.125-second window is evaluated. The response includes all eight class probabilities and is always marked `research_screening_only`.
