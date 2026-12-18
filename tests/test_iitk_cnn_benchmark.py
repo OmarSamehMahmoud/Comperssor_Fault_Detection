@@ -1,3 +1,5 @@
+import importlib
+
 import numpy as np
 import pytest
 import soundfile as sf
@@ -5,11 +7,11 @@ import soundfile as sf
 torch = pytest.importorskip("torch")
 
 from compressor_ai.iitk_audio_benchmark import CLASS_FOLDERS
-from compressor_ai.iitk_cnn_benchmark import (
-    CompactLogMelCNN,
-    extract_logmel_image,
-    run_iitk_cnn_benchmark,
-)
+
+cnn_module = importlib.import_module("compressor_ai.iitk_cnn_benchmark")
+CompactLogMelCNN = cnn_module.CompactLogMelCNN
+extract_logmel_image = cnn_module.extract_logmel_image
+run_iitk_cnn_benchmark = cnn_module.run_iitk_cnn_benchmark
 
 
 def _make_dataset(root, per_class=4):
