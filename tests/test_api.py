@@ -641,3 +641,35 @@ def test_iitk_cnn_research_inference_returns_screening_only_result(tmp_path, mon
     assert body["fault_diagnosis"] is None
     assert len(body["class_probabilities"]) == 8
     assert sum(item["probability"] for item in body["class_probabilities"]) == pytest.approx(1.0)
+
+def test_iitk_cnn_model_loader_caches_checkpoint(tmp_path, monkeypatch):
+    torch = pytest.importorskip("torch")
+    from compressor_ai import api as api_module
+    from compressor_ai.iitk_cnn_benchmark import CompactLogMelCNN
+
+    model_path = tmp_path / "cached-iitk.pt"
+    classes = ["bearing", "flywheel", "healthy", "leaking_inlet_valve",
+               "leaking_outlet_valve", "non_return_valve", "piston_ring", "rider_belt"]
+    model = CompactLogMelCNN(class_count=len(classes))
+    torch.save({
+        "state_dict": model.state_dict(), "classes": classes,
+        "sample_rate_hz": 16000, "sample_count": 50000,
+        "architecture": "CompactLogMelCNN",
+    }, model_path)
+
+    original_load = torch.load
+    calls = 0
+
+    def counted_load(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        return original_load(*args, **kwargs)
+
+    monkeypatch.setattr(torch, "load", counted_load)
+    first_model, first_classes = api_module._load_iitk_cnn_model(model_path)
+    second_model, second_classes = api_module._load_iitk_cnn_model(model_path)
+
+    assert first_model is second_model
+    assert first_classes == second_classes == classes
+    assert calls == 1
+
