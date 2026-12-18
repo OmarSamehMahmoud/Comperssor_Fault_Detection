@@ -207,6 +207,23 @@ The API exposes `POST /api/v1/frequency-signatures/calculate` for shaft rotation
 The dashboard also supports recording-to-reference frequency comparison using explicitly user-supplied tolerance and verified component geometry. Matches are ranked spectral-peak proximity only, not fault confirmation. See [comparison workflow documentation](docs/GEOMETRY_AWARE_FREQUENCIES.md).
 
 
+## IITK Log-Mel CNN research screening
+
+The compact CPU-only CNN is an exploratory eight-state classifier trained on the IITK single-stage reciprocating air-compressor recordings. It is exposed separately from the general-purpose baseline registry and does not create production alarms or confirmed fault diagnoses.
+
+Download the `iitk-logmel-cnn` artifact from the successful GitHub Actions run, extract `iitk_logmel_cnn.pt`, then configure the local API (PowerShell):
+
+```powershell
+python -m pip install -e ".[research-cnn,platform]"
+$env:COMPRESSOR_IITK_CNN_MODEL = (Resolve-Path ".\\artifacts\\iitk_cnn\\iitk_logmel_cnn.pt").Path
+uvicorn compressor_ai.api:run --host 127.0.0.1 --port 8000
+```
+
+Open the dashboard and use **Eight-state Log-Mel CNN screening**. The API endpoint is `POST /api/v1/research/iitk-cnn/predict` with a WAV `file` field. It requires 16 kHz audio with at least 3.125 seconds; the first 3.125-second window is evaluated. The response includes all eight class probabilities and is always marked `research_screening_only`.
+
+This dataset contains recordings from one physical compressor, with seeded fault conditions and no independent machine/session split. The CNN probabilities are not calibrated field confidence, and this experiment does not establish generalization to unseen machines, compressor families, microphone placements, or operating conditions. Do not use it for protective trips or maintenance decisions.
+
+
 ## DCASE AirCompressor benchmark
 
 A reproducible, manually triggered healthy-only anomaly-screening experiment is available for the DCASE 2024 AirCompressor subset. It downloads and checksum-verifies the official training/evaluation archives, joins anonymized test recordings to the official ground-truth labels, and exports a research model plus recording-level metrics. See [DCASE AirCompressor Benchmark](docs/DCASE_AIR_COMPRESSOR_BENCHMARK.md). This is a classical baseline for one air-compressor use case, not a universal compressor fault classifier. Dataset licensing is CC BY-NC-SA 4.0; do not redistribute the archives.
