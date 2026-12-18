@@ -439,6 +439,8 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
             from compressor_ai.iitk_cnn_benchmark import CompactLogMelCNN, extract_logmel_image
 
             checkpoint = torch.load(model_path, map_location="cpu", weights_only=True)
+            if not isinstance(checkpoint, dict):
+                raise ValueError("Model checkpoint must be a dictionary")
             if checkpoint.get("architecture") != "CompactLogMelCNN":
                 raise ValueError("Unsupported model architecture")
             if checkpoint.get("sample_rate_hz") != 16000 or checkpoint.get("sample_count") != required_samples:
