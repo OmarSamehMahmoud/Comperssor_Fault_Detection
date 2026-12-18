@@ -25,7 +25,8 @@ jobs:
       - name: Install package and test dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e ".[dev,research-cnn]"
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.5"
+          python -m pip install -e ".[dev]"
       - name: Run tests with coverage
         run: pytest --cov=compressor_ai --cov-report=term-missing --cov-fail-under=80
       - name: Check formatting and lint
@@ -116,7 +117,8 @@ jobs:
       - name: Install supervised audio benchmark dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e ".[research-audio,research-cnn]"
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.5"
+          python -m pip install -e ".[research-audio]"
       - name: Extract the reviewed audio archive
         run: |
           mkdir -p data/iitk-source/extracted
