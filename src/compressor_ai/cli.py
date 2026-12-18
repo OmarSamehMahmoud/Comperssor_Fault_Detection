@@ -75,6 +75,19 @@ def main() -> None:
     comparison_parser.add_argument("--test-size", type=float, default=0.20)
     comparison_parser.add_argument("--seed", type=int, default=42)
 
+    cnn_parser = subparsers.add_parser(
+        "iitk-cnn-benchmark", help="Train a compact CPU Log-Mel CNN on IITK audio"
+    )
+    cnn_parser.add_argument("--dataset-root", type=Path, required=True)
+    cnn_parser.add_argument("--output-dir", type=Path, default=Path("artifacts/iitk_cnn"))
+    cnn_parser.add_argument("--license", required=True)
+    cnn_parser.add_argument("--license-reviewed", action="store_true")
+    cnn_parser.add_argument("--expected-per-class", type=int, default=225)
+    cnn_parser.add_argument("--test-size", type=float, default=0.20)
+    cnn_parser.add_argument("--seed", type=int, default=42)
+    cnn_parser.add_argument("--epochs", type=int, default=12)
+    cnn_parser.add_argument("--batch-size", type=int, default=64)
+
     raw_parser = subparsers.add_parser(
         "iitk-raw-inspect", help="Inspect the IITK raw Parquet schema and sample values"
     )
@@ -151,6 +164,30 @@ def main() -> None:
             seed=args.seed,
         )
         print(json.dumps(report, indent=2, ensure_ascii=False))
+        return
+
+    if args.command == "iitk-cnn-benchmark":
+        from compressor_ai.iitk_cnn_benchmark import run_iitk_cnn_benchmark
+
+        report = run_iitk_cnn_benchmark(
+            args.dataset_root,
+            args.output_dir,
+            license_id=args.license,
+            license_reviewed=args.license_reviewed,
+            expected_per_class=args.expected_per_class,
+            test_size=args.test_size,
+            seed=args.seed,
+            epochs=args.epochs,
+            batch_size=args.batch_size,
+        )
+        metrics = report["metrics"]
+        print(
+            f"Log-Mel CNN: macro-F1={metrics['macro_f1']:.4f}, "
+            f"balanced-accuracy={metrics['balanced_accuracy']:.4f}, "
+            f"inference-ms={metrics['single_recording_inference_ms_median']:.3f}, "
+            f"size={metrics['model_size_bytes']} bytes"
+        )
+        print(f"Report: {args.output_dir / 'iitk_cnn_benchmark.json'}")
         return
 
     if args.command == "iitk-model-comparison":
