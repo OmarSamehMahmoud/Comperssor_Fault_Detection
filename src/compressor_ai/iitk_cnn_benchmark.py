@@ -207,13 +207,13 @@ def run_iitk_cnn_benchmark(
 
     model.eval()
     with torch.inference_mode():
-        logits = model(x_test[:, None, :, :])
+        logits = model(x_test)
         predictions = logits.argmax(dim=1).cpu().numpy()
     latencies: list[float] = []
     with torch.inference_mode():
         for row in x_test[: min(50, len(x_test))]:
             tick = time.perf_counter_ns()
-            model(row[None, None, :, :])
+            model(row[None, :, :, :])
             latencies.append((time.perf_counter_ns() - tick) / 1_000_000.0)
 
     destination = Path(output_dir)
