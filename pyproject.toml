@@ -21,6 +21,7 @@ dev = ["pytest>=8.0", "pytest-cov>=5.0", "ruff>=0.6", "fastapi>=0.115", "uvicorn
 research = ["torch>=2.5"]
 research-tabular = ["pandas>=2.2", "pyarrow>=17", "scikit-learn>=1.5"]
 research-audio = ["scikit-learn>=1.5", "joblib>=1.4"]
+research-cnn = ["torch>=2.5"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
