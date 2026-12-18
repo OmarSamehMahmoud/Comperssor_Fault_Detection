@@ -286,6 +286,16 @@ function App() {
   const [iitkCnnResult, setIitkCnnResult] = useState<IitkCnnResult | null>(null);
   const [iitkCnnBusy, setIitkCnnBusy] = useState(false);
   const [iitkCnnError, setIitkCnnError] = useState("");
+  const [iitkMicActive, setIitkMicActive] = useState(false);
+  const [iitkMicBusy, setIitkMicBusy] = useState(false);
+  const iitkMicStreamRef = useRef<MediaStream | null>(null);
+  const iitkAudioContextRef = useRef<AudioContext | null>(null);
+  const iitkProcessorRef = useRef<ScriptProcessorNode | null>(null);
+  const iitkSourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
+  const iitkGainRef = useRef<GainNode | null>(null);
+  const iitkBuffersRef = useRef<Float32Array[]>([]);
+  const iitkSampleCountRef = useRef(0);
+  const iitkUploadQueueRef = useRef<Promise<void>>(Promise.resolve());
   const [liveSession, setLiveSession] = useState<LiveSession | null>(null);
   const [liveChunks, setLiveChunks] = useState<LiveChunk[]>([]);
   const [liveBusy, setLiveBusy] = useState(false);
@@ -450,6 +460,97 @@ function App() {
     } finally {
       setIitkCnnBusy(false);
     }
+  }
+
+
+  async function uploadIitkCnnWindow(samples: Float32Array) {
+    const form = new FormData();
+    form.append("file", encodeWav(samples, 16000), `iitk-live-${Date.now()}.wav`);
+    const response = await fetch("/api/v1/research/iitk-cnn/predict", { method: "POST", body: form });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.detail || "IITK CNN live screening failed.");
+    setIitkCnnResult(data as IitkCnnResult);
+  }
+
+  function releaseIitkMicrophone() {
+    iitkProcessorRef.current?.disconnect();
+    iitkSourceRef.current?.disconnect();
+    iitkGainRef.current?.disconnect();
+    iitkMicStreamRef.current?.getTracks().forEach((track) => track.stop());
+    void iitkAudioContextRef.current?.close();
+    iitkProcessorRef.current = null;
+    iitkSourceRef.current = null;
+    iitkGainRef.current = null;
+    iitkMicStreamRef.current = null;
+    iitkAudioContextRef.current = null;
+    iitkBuffersRef.current = [];
+    iitkSampleCountRef.current = 0;
+    setIitkMicActive(false);
+  }
+
+  async function startIitkCnnMicrophone() {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setIitkCnnError("Microphone access requires localhost or HTTPS and browser permission.");
+      return;
+    }
+    setIitkMicBusy(true);
+    setIitkCnnError("");
+    setIitkCnnResult(null);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+      });
+      iitkMicStreamRef.current = stream;
+      const context = new AudioContext({ sampleRate: 16000 });
+      iitkAudioContextRef.current = context;
+      await context.resume();
+      if (context.sampleRate !== 16000) {
+        throw new Error(`Browser audio engine opened at ${context.sampleRate} Hz; 16 kHz is required for this research model.`);
+      }
+      const source = context.createMediaStreamSource(stream);
+      const processor = context.createScriptProcessor(4096, 1, 1);
+      const gain = context.createGain();
+      gain.gain.value = 0;
+      iitkSourceRef.current = source;
+      iitkProcessorRef.current = processor;
+      iitkGainRef.current = gain;
+      iitkBuffersRef.current = [];
+      iitkSampleCountRef.current = 0;
+      processor.onaudioprocess = (event) => {
+        const incoming = new Float32Array(event.inputBuffer.getChannelData(0));
+        iitkBuffersRef.current.push(incoming);
+        iitkSampleCountRef.current += incoming.length;
+        const windowSize = 50000;
+        while (iitkSampleCountRef.current >= windowSize) {
+          const merged = new Float32Array(iitkSampleCountRef.current);
+          let offset = 0;
+          for (const part of iitkBuffersRef.current) { merged.set(part, offset); offset += part.length; }
+          const windowSamples = merged.slice(0, windowSize);
+          const remainder = merged.slice(windowSize);
+          iitkBuffersRef.current = remainder.length ? [remainder] : [];
+          iitkSampleCountRef.current = remainder.length;
+          iitkUploadQueueRef.current = iitkUploadQueueRef.current
+            .then(() => uploadIitkCnnWindow(windowSamples))
+            .catch((cause: unknown) => setIitkCnnError(cause instanceof Error ? cause.message : "Live CNN upload failed."));
+        }
+      };
+      source.connect(processor);
+      processor.connect(gain);
+      gain.connect(context.destination);
+      setIitkMicActive(true);
+    } catch (cause) {
+      releaseIitkMicrophone();
+      setIitkCnnError(cause instanceof Error ? cause.message : "Could not start the IITK microphone.");
+    } finally {
+      setIitkMicBusy(false);
+    }
+  }
+
+  async function stopIitkCnnMicrophone() {
+    setIitkMicBusy(true);
+    releaseIitkMicrophone();
+    await iitkUploadQueueRef.current;
+    setIitkMicBusy(false);
   }
 
   async function scoreBaselineRecording(event: FormEvent<HTMLFormElement>) {
@@ -653,6 +754,11 @@ function App() {
     silentGainRef.current?.disconnect();
     mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
     void audioContextRef.current?.close();
+    iitkProcessorRef.current?.disconnect();
+    iitkSourceRef.current?.disconnect();
+    iitkGainRef.current?.disconnect();
+    iitkMicStreamRef.current?.getTracks().forEach((track) => track.stop());
+    void iitkAudioContextRef.current?.close();
   }, []);
 
   async function addAsset(event: FormEvent<HTMLFormElement>) {
@@ -861,8 +967,14 @@ function App() {
           <p className="live-intro">Run the trained single-machine IITK CNN against one 3.125-second WAV window. Audio must be mono or stereo PCM at 16 kHz. The model compares only the eight seeded IITK recording states.</p>
           <form className="frequency-compare-form" onSubmit={runIitkCnnScreening}>
             <label>WAV recording<input id="iitk-cnn-file" type="file" accept=".wav,audio/wav" onChange={(event) => setIitkCnnFile(event.target.files?.[0] || null)} /></label>
-            <div className="live-buttons"><button className="primary-button" type="submit" disabled={iitkCnnBusy || !iitkCnnFile}>{iitkCnnBusy ? "Running CNN…" : "Run IITK CNN screening"}</button></div>
+            <div className="live-buttons"><button className="primary-button" type="submit" disabled={iitkCnnBusy || iitkMicActive || !iitkCnnFile}>{iitkCnnBusy ? "Running CNN…" : "Screen WAV file"}</button></div>
           </form>
+          <div className="live-buttons" style={{ marginTop: 12 }}>
+            {!iitkMicActive
+              ? <button className="primary-button" type="button" disabled={iitkMicBusy || iitkCnnBusy} onClick={() => void startIitkCnnMicrophone()}>{iitkMicBusy ? "Starting microphone…" : "Start live CNN microphone"}</button>
+              : <button className="danger-button" type="button" disabled={iitkMicBusy} onClick={() => void stopIitkCnnMicrophone()}>{iitkMicBusy ? "Stopping…" : "Stop live CNN"}</button>}
+            <span className={iitkMicActive ? "live-state active" : "live-state"}>{iitkMicActive ? "● CAPTURING · 3.125 s WINDOWS" : "MICROPHONE STANDBY"}</span>
+          </div>
           {iitkCnnError && <div className="live-error" role="alert">{iitkCnnError}</div>}
           {iitkCnnResult && <div className="frequency-compare-results">
             <div className="live-chunk-heading"><strong>Top predicted recording state: {iitkCnnResult.top_prediction.class_name.replaceAll("_", " ")}</strong><span>{(iitkCnnResult.top_prediction.probability * 100).toFixed(1)}% model score</span></div>
