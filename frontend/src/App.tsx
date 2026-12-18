@@ -102,6 +102,17 @@ type BaselineScoreResult = {
   generated_event?: { id: string; title: string; occurrence_count: number; deduplicated: boolean } | null;
 };
 
+type IitkCnnResult = {
+  status: string;
+  model: string;
+  source_dataset: string;
+  recording: { filename: string; sample_rate_hz: number; channels_received: number; window_seconds: number };
+  top_prediction: { class_name: string; probability: number };
+  class_probabilities: { class_name: string; probability: number }[];
+  fault_diagnosis: null;
+  message: string;
+};
+
 type ScreeningDetail = ScreeningItem & {
   quality: Record<string, number | string | boolean>;
   decision: {
@@ -271,6 +282,10 @@ function App() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [analysisResult, setAnalysisResult] = useState<AnalysisResult | null>(null);
   const [analysisBusy, setAnalysisBusy] = useState(false);
+  const [iitkCnnFile, setIitkCnnFile] = useState<File | null>(null);
+  const [iitkCnnResult, setIitkCnnResult] = useState<IitkCnnResult | null>(null);
+  const [iitkCnnBusy, setIitkCnnBusy] = useState(false);
+  const [iitkCnnError, setIitkCnnError] = useState("");
   const [liveSession, setLiveSession] = useState<LiveSession | null>(null);
   const [liveChunks, setLiveChunks] = useState<LiveChunk[]>([]);
   const [liveBusy, setLiveBusy] = useState(false);
@@ -410,6 +425,30 @@ function App() {
       setError(cause instanceof Error ? cause.message : "Audio analysis failed.");
     } finally {
       setAnalysisBusy(false);
+    }
+  }
+
+
+  async function runIitkCnnScreening(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!iitkCnnFile) { setIitkCnnError("Choose a WAV recording first."); return; }
+    setIitkCnnBusy(true);
+    setIitkCnnError("");
+    setIitkCnnResult(null);
+    const form = new FormData();
+    form.append("file", iitkCnnFile);
+    try {
+      const response = await fetch("/api/v1/research/iitk-cnn/predict", { method: "POST", body: form });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || "IITK CNN screening failed.");
+      setIitkCnnResult(data as IitkCnnResult);
+      setIitkCnnFile(null);
+      const input = document.getElementById("iitk-cnn-file") as HTMLInputElement | null;
+      if (input) input.value = "";
+    } catch (cause) {
+      setIitkCnnError(cause instanceof Error ? cause.message : "IITK CNN screening failed.");
+    } finally {
+      setIitkCnnBusy(false);
     }
   }
 
@@ -812,6 +851,30 @@ function App() {
           )}
         </section>
 
+
+
+        <section className="panel screening-panel" id="iitk-cnn-research">
+          <div className="panel-heading">
+            <div><span className="eyebrow">IITK RESEARCH MODEL · CPU INFERENCE</span><h3>Eight-state Log-Mel CNN screening</h3></div>
+            <span className="live-state">RESEARCH ONLY</span>
+          </div>
+          <p className="live-intro">Run the trained single-machine IITK CNN against one 3.125-second WAV window. Audio must be mono or stereo PCM at 16 kHz. The model compares only the eight seeded IITK recording states.</p>
+          <form className="frequency-compare-form" onSubmit={runIitkCnnScreening}>
+            <label>WAV recording<input id="iitk-cnn-file" type="file" accept=".wav,audio/wav" onChange={(event) => setIitkCnnFile(event.target.files?.[0] || null)} /></label>
+            <div className="live-buttons"><button className="primary-button" type="submit" disabled={iitkCnnBusy || !iitkCnnFile}>{iitkCnnBusy ? "Running CNN…" : "Run IITK CNN screening"}</button></div>
+          </form>
+          {iitkCnnError && <div className="live-error" role="alert">{iitkCnnError}</div>}
+          {iitkCnnResult && <div className="frequency-compare-results">
+            <div className="live-chunk-heading"><strong>Top predicted recording state: {iitkCnnResult.top_prediction.class_name.replaceAll("_", " ")}</strong><span>{(iitkCnnResult.top_prediction.probability * 100).toFixed(1)}% model score</span></div>
+            <div className="spectral-bands">
+              {iitkCnnResult.class_probabilities.map((item) => <div className="spectral-band" key={item.class_name}>
+                <div><span>{item.class_name.replaceAll("_", " ")}</span><strong>{(item.probability * 100).toFixed(1)}%</strong></div>
+                <div className="spectral-track"><i style={{ width: `${Math.max(0, Math.min(100, item.probability * 100))}%` }} /></div>
+              </div>)}
+            </div>
+            <small>{iitkCnnResult.message} · {iitkCnnResult.recording.window_seconds.toFixed(3)} s · {iitkCnnResult.recording.sample_rate_hz.toLocaleString()} Hz</small>
+          </div>}
+        </section>
 
         <section className="panel live-monitor-panel" id="live-monitor">
           <div className="panel-heading">
