@@ -4,9 +4,9 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-torch = pytest.importorskip("torch")
-
 from compressor_ai.iitk_audio_benchmark import CLASS_FOLDERS
+
+torch = pytest.importorskip("torch")
 
 cnn_module = importlib.import_module("compressor_ai.iitk_cnn_benchmark")
 CompactLogMelCNN = cnn_module.CompactLogMelCNN
