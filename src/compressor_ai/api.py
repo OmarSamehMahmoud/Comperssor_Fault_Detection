@@ -6,6 +6,7 @@ import io
 import json
 import os
 import sqlite3
+import threading
 import uuid
 from contextlib import closing
 from datetime import UTC, datetime
@@ -31,6 +32,53 @@ from compressor_ai.training import score_audio
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 MAX_DURATION_SECONDS = 60.0
 ALLOWED_SUFFIXES = {".wav", ".flac", ".ogg", ".aiff", ".aif"}
+
+
+_IITK_CNN_CACHE_LOCK = threading.Lock()
+_IITK_CNN_CACHE: dict[tuple[str, int, int], tuple[Any, list[str]]] = {}
+
+
+def _load_iitk_cnn_model(model_path: Path) -> tuple[Any, list[str]]:
+    """Load the optional research CNN once per artifact version.
+
+    The cache key includes file modification time and size so replacing the
+    checkpoint automatically invalidates the in-memory model.
+    """
+    import torch
+
+    from compressor_ai.iitk_cnn_benchmark import CompactLogMelCNN
+
+    stat = model_path.stat()
+    cache_key = (str(model_path), stat.st_mtime_ns, stat.st_size)
+    with _IITK_CNN_CACHE_LOCK:
+        cached = _IITK_CNN_CACHE.get(cache_key)
+        if cached is not None:
+            return cached
+
+        checkpoint = torch.load(model_path, map_location="cpu", weights_only=True)
+        if not isinstance(checkpoint, dict):
+            raise TypeError("Model checkpoint must be a dictionary")
+        if checkpoint.get("architecture") != "CompactLogMelCNN":
+            raise ValueError("Unsupported model architecture")
+        if checkpoint.get("sample_rate_hz") != 16000 or checkpoint.get("sample_count") != 50000:
+            raise ValueError("Model audio configuration is incompatible")
+        classes = checkpoint.get("classes")
+        if not isinstance(classes, list) or len(classes) != 8 or not all(
+            isinstance(label, str) for label in classes
+        ):
+            raise ValueError("Model class metadata is invalid")
+        state_dict = checkpoint.get("state_dict")
+        if not isinstance(state_dict, dict):
+            raise TypeError("Model state_dict is invalid")
+
+        model = CompactLogMelCNN(class_count=len(classes))
+        model.load_state_dict(state_dict, strict=True)
+        model.eval()
+        # Keep only the current artifact version to avoid stale model buildup.
+        _IITK_CNN_CACHE.clear()
+        _IITK_CNN_CACHE[cache_key] = (model, classes)
+        return model, classes
+
 
 
 class HealthResponse(BaseModel):
@@ -395,6 +443,83 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
             service="compressor-acoustic-intelligence",
             version=app.version,
         )
+
+    @app.post("/api/v1/research/iitk-cnn/predict")
+    async def predict_iitk_cnn(file: UploadFile = File(...)) -> dict[str, Any]:  # noqa: B008
+        """Run the optional IITK single-machine CNN; never issue a fault diagnosis."""
+        model_value = os.environ.get("COMPRESSOR_IITK_CNN_MODEL", "").strip()
+        if not model_value:
+            raise HTTPException(
+                status_code=503,
+                detail="IITK CNN is not configured. Set COMPRESSOR_IITK_CNN_MODEL to the trained .pt artifact.",
+            )
+        model_path = Path(model_value).expanduser().resolve()
+        if not model_path.is_file():
+            raise HTTPException(status_code=503, detail="Configured IITK CNN artifact does not exist.")
+        suffix = Path(file.filename or "").suffix.lower()
+        if suffix != ".wav":
+            raise HTTPException(status_code=415, detail="IITK CNN research inference currently accepts WAV files only.")
+        payload = await file.read(MAX_UPLOAD_BYTES + 1)
+        if len(payload) > MAX_UPLOAD_BYTES:
+            raise HTTPException(status_code=413, detail="Audio upload exceeds 25 MiB")
+        if not payload:
+            raise HTTPException(status_code=400, detail="Uploaded audio is empty")
+        try:
+            samples, sample_rate = sf.read(io.BytesIO(payload), dtype="float32", always_2d=False)
+            mono = validate_audio(samples, int(sample_rate))
+        except (RuntimeError, ValueError, OSError) as exc:
+            raise HTTPException(status_code=400, detail=f"Invalid WAV recording: {exc}") from exc
+        if int(sample_rate) != 16000:
+            raise HTTPException(
+                status_code=422,
+                detail=f"IITK CNN expects 16000 Hz audio; received {int(sample_rate)} Hz. Resample the recording first.",
+            )
+        required_samples = 50000
+        if mono.size < required_samples:
+            raise HTTPException(
+                status_code=422,
+                detail="IITK CNN needs at least 3.125 seconds of audio at 16 kHz.",
+            )
+        if not np.all(np.isfinite(mono)):
+            raise HTTPException(status_code=400, detail="Audio contains non-finite samples.")
+        try:
+            import torch
+
+            from compressor_ai.iitk_cnn_benchmark import extract_logmel_image
+
+            model, classes = _load_iitk_cnn_model(model_path)
+            feature_image = extract_logmel_image(mono[:required_samples], 16000)
+            tensor = torch.from_numpy(feature_image[None, None, :, :])
+            with torch.inference_mode():
+                probabilities = torch.softmax(model(tensor), dim=1)[0].cpu().numpy()
+        except ImportError as exc:
+            raise HTTPException(status_code=503, detail="Install the research-cnn extra to enable IITK CNN inference.") from exc
+        except (OSError, RuntimeError, ValueError, KeyError, TypeError) as exc:
+            raise HTTPException(status_code=422, detail=f"Unable to load or run the IITK CNN: {exc}") from exc
+        ranking = sorted(
+            ({"class_name": classes[index], "probability": float(probabilities[index])}
+             for index in range(len(classes))),
+            key=lambda item: item["probability"],
+            reverse=True,
+        )
+        return {
+            "status": "research_screening_only",
+            "model": "IITK Compact Log-Mel CNN",
+            "source_dataset": "IITK single-stage reciprocating air compressor",
+            "recording": {
+                "filename": Path(file.filename or "recording.wav").name,
+                "sample_rate_hz": int(sample_rate),
+                "channels_received": 1 if np.asarray(samples).ndim == 1 else int(np.asarray(samples).shape[1]),
+                "window_seconds": required_samples / 16000,
+            },
+            "top_prediction": ranking[0],
+            "class_probabilities": ranking,
+            "fault_diagnosis": None,
+            "message": (
+                "Exploratory classification among the eight seeded IITK recording states. "
+                "This single-machine research result is not a validated fault diagnosis."
+            ),
+        }
 
     @app.post("/api/v1/audio/analyze")
     async def analyze_audio(

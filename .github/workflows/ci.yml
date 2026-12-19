@@ -25,11 +25,156 @@ jobs:
       - name: Install package and test dependencies
         run: |
           python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.5"
           python -m pip install -e ".[dev]"
       - name: Run tests with coverage
         run: pytest --cov=compressor_ai --cov-report=term-missing --cov-fail-under=80
       - name: Check formatting and lint
         run: ruff check src tests scripts
+
+  iitk-raw-inspection:
+    name: Inspect real IITK raw Parquet payload
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install raw inspection dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[research-tabular]"
+      - name: Download the public raw test split
+        run: |
+          mkdir -p data/iitk-raw
+          curl --fail --location --retry 3 \
+            "https://huggingface.co/datasets/EitaNis/iitk-compressor-bearing/resolve/main/raw/test.parquet" \
+            --output data/iitk-raw/test.parquet
+          sha256sum data/iitk-raw/test.parquet
+      - name: Inspect schema and sample payload
+        run: |
+          compressor-dataset iitk-raw-inspect \
+            --source data/iitk-raw/test.parquet \
+            --sample-rows 5 \
+            --output iitk-raw-report.json
+          cat iitk-raw-report.json
+      - name: Upload raw inspection report
+        uses: actions/upload-artifact@v4
+        with:
+          name: iitk-raw-inspection-report
+          path: iitk-raw-report.json
+          if-no-files-found: error
+
+  iitk-official-archive-audit:
+    name: Audit official IITK audio archive
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Install project package
+        run: python -m pip install -e .
+      - name: Download official MathWorks archive
+        run: |
+          mkdir -p data/iitk-source
+          curl --fail --location --retry 3 \
+            "https://www.mathworks.com/supportfiles/audio/AirCompressorDataset/AirCompressorDataset.zip" \
+            --output data/iitk-source/AirCompressorDataset.zip
+          sha256sum data/iitk-source/AirCompressorDataset.zip
+      - name: Audit license, all class folders, and WAV headers
+        run: |
+          python -m compressor_ai.iitk_archive_audit \
+            data/iitk-source/AirCompressorDataset.zip \
+            --expected-per-class 225 \
+            --output iitk-official-archive-audit.json
+          cat iitk-official-archive-audit.json
+      - name: Upload official archive audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: iitk-official-archive-audit
+          path: iitk-official-archive-audit.json
+          if-no-files-found: error
+      - name: Enforce archive audit and license gates
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          report = json.loads(Path("iitk-official-archive-audit.json").read_text(encoding="utf-8"))
+          assert report["ready_for_training"], "Official archive structure or WAV metadata failed audit"
+          license_text = report["license_text"]
+          required_terms = (
+              "Redistribution and use of this dataset",
+              "must retain the above copyright notice",
+              "must be accompanied by the following citation",
+              "AS IS",
+          )
+          missing = [term for term in required_terms if term not in license_text]
+          assert not missing, f"Archive license review gate failed: {missing}"
+          print("Archive structure and BSD-style license terms verified.")
+          PY
+      - name: Install supervised audio benchmark dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.5"
+          python -m pip install -e ".[research-audio]"
+      - name: Extract the reviewed audio archive
+        run: |
+          mkdir -p data/iitk-source/extracted
+          unzip -q data/iitk-source/AirCompressorDataset.zip -d data/iitk-source/extracted
+      - name: Train and evaluate the 8-state Log-Mel baseline
+        run: |
+          compressor-dataset iitk-audio-benchmark \
+            --dataset-root data/iitk-source/extracted/AirCompressorDataset \
+            --output-dir artifacts/iitk_audio \
+            --license "IITK Air Compressor Dataset license.txt (BSD-2-Clause-style)" \
+            --license-reviewed \
+            --expected-per-class 225 \
+            --test-size 0.20 \
+            --seed 42
+      - name: Upload trained baseline and evaluation report
+        uses: actions/upload-artifact@v4
+        with:
+          name: iitk-logmel-audio-baseline
+          path: |
+            artifacts/iitk_audio/iitk_audio_benchmark.json
+            artifacts/iitk_audio/iitk_logmel_svc.joblib
+          if-no-files-found: error
+      - name: Compare compact classifiers on the identical grouped split
+        run: |
+          compressor-dataset iitk-model-comparison \
+            --dataset-root data/iitk-source/extracted/AirCompressorDataset \
+            --output-dir artifacts/iitk_comparison \
+            --license "IITK Air Compressor Dataset license.txt (BSD-2-Clause-style)" \
+            --license-reviewed \
+            --expected-per-class 225 \
+            --test-size 0.20 \
+            --seed 42
+      - name: Upload model comparison and trained models
+        uses: actions/upload-artifact@v4
+        with:
+          name: iitk-model-comparison
+          path: artifacts/iitk_comparison/
+          if-no-files-found: error
+      - name: Train compact CPU Log-Mel CNN
+        run: |
+          compressor-dataset iitk-cnn-benchmark \
+            --dataset-root data/iitk-source/extracted/AirCompressorDataset \
+            --output-dir artifacts/iitk_cnn \
+            --license "IITK Air Compressor Dataset license.txt (BSD-2-Clause-style)" \
+            --license-reviewed \
+            --expected-per-class 225 \
+            --test-size 0.20 \
+            --seed 42 \
+            --epochs 12 \
+            --batch-size 64
+      - name: Upload CNN model and evaluation report
+        uses: actions/upload-artifact@v4
+        with:
+          name: iitk-logmel-cnn
+          path: artifacts/iitk_cnn/
+          if-no-files-found: error
 
   frontend-build:
     name: Frontend production build

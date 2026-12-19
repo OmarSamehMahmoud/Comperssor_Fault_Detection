@@ -603,3 +603,73 @@ def test_signature_library_rejects_unknown_family(tmp_path):
     client = TestClient(create_app(tmp_path))
     response = client.get("/api/v1/signature-library?family_id=not-a-compressor")
     assert response.status_code == 404
+
+
+def test_iitk_cnn_research_inference_requires_configured_model(tmp_path, monkeypatch):
+    monkeypatch.delenv("COMPRESSOR_IITK_CNN_MODEL", raising=False)
+    client = TestClient(create_app(tmp_path))
+    response = client.post(
+        "/api/v1/research/iitk-cnn/predict",
+        files={"file": ("recording.wav", wav_bytes(3.2, 16000), "audio/wav")},
+    )
+    assert response.status_code == 503
+    assert "COMPRESSOR_IITK_CNN_MODEL" in response.json()["detail"]
+
+
+def test_iitk_cnn_research_inference_returns_screening_only_result(tmp_path, monkeypatch):
+    torch = pytest.importorskip("torch")
+    from compressor_ai.iitk_cnn_benchmark import CompactLogMelCNN
+
+    model_path = tmp_path / "iitk_logmel_cnn.pt"
+    classes = ["bearing", "flywheel", "healthy", "leaking_inlet_valve",
+               "leaking_outlet_valve", "non_return_valve", "piston_ring", "rider_belt"]
+    model = CompactLogMelCNN(class_count=len(classes))
+    torch.save({
+        "state_dict": model.state_dict(), "classes": classes,
+        "sample_rate_hz": 16000, "sample_count": 50000,
+        "architecture": "CompactLogMelCNN",
+    }, model_path)
+    monkeypatch.setenv("COMPRESSOR_IITK_CNN_MODEL", str(model_path))
+    client = TestClient(create_app(tmp_path / "api"))
+    response = client.post(
+        "/api/v1/research/iitk-cnn/predict",
+        files={"file": ("recording.wav", wav_bytes(3.2, 16000), "audio/wav")},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "research_screening_only"
+    assert body["fault_diagnosis"] is None
+    assert len(body["class_probabilities"]) == 8
+    assert sum(item["probability"] for item in body["class_probabilities"]) == pytest.approx(1.0)
+
+def test_iitk_cnn_model_loader_caches_checkpoint(tmp_path, monkeypatch):
+    torch = pytest.importorskip("torch")
+    from compressor_ai import api as api_module
+    from compressor_ai.iitk_cnn_benchmark import CompactLogMelCNN
+
+    model_path = tmp_path / "cached-iitk.pt"
+    classes = ["bearing", "flywheel", "healthy", "leaking_inlet_valve",
+               "leaking_outlet_valve", "non_return_valve", "piston_ring", "rider_belt"]
+    model = CompactLogMelCNN(class_count=len(classes))
+    torch.save({
+        "state_dict": model.state_dict(), "classes": classes,
+        "sample_rate_hz": 16000, "sample_count": 50000,
+        "architecture": "CompactLogMelCNN",
+    }, model_path)
+
+    original_load = torch.load
+    calls = 0
+
+    def counted_load(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        return original_load(*args, **kwargs)
+
+    monkeypatch.setattr(torch, "load", counted_load)
+    first_model, first_classes = api_module._load_iitk_cnn_model(model_path)
+    second_model, second_classes = api_module._load_iitk_cnn_model(model_path)
+
+    assert first_model is second_model
+    assert first_classes == second_classes == classes
+    assert calls == 1
+
