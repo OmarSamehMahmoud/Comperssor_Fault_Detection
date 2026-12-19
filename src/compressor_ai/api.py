@@ -44,8 +44,8 @@ def _load_iitk_cnn_model(model_path: Path) -> tuple[Any, list[str]]:
     The cache key includes file modification time and size so replacing the
     checkpoint automatically invalidates the in-memory model.
     """
-    import torch
     from compressor_ai.iitk_cnn_benchmark import CompactLogMelCNN
+    import torch
 
     stat = model_path.stat()
     cache_key = (str(model_path), stat.st_mtime_ns, stat.st_size)
@@ -56,7 +56,7 @@ def _load_iitk_cnn_model(model_path: Path) -> tuple[Any, list[str]]:
 
         checkpoint = torch.load(model_path, map_location="cpu", weights_only=True)
         if not isinstance(checkpoint, dict):
-            raise ValueError("Model checkpoint must be a dictionary")
+            raise TypeError("Model checkpoint must be a dictionary")
         if checkpoint.get("architecture") != "CompactLogMelCNN":
             raise ValueError("Unsupported model architecture")
         if checkpoint.get("sample_rate_hz") != 16000 or checkpoint.get("sample_count") != 50000:
@@ -68,7 +68,7 @@ def _load_iitk_cnn_model(model_path: Path) -> tuple[Any, list[str]]:
             raise ValueError("Model class metadata is invalid")
         state_dict = checkpoint.get("state_dict")
         if not isinstance(state_dict, dict):
-            raise ValueError("Model state_dict is invalid")
+            raise TypeError("Model state_dict is invalid")
 
         model = CompactLogMelCNN(class_count=len(classes))
         model.load_state_dict(state_dict, strict=True)
@@ -444,7 +444,7 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
         )
 
     @app.post("/api/v1/research/iitk-cnn/predict")
-    async def predict_iitk_cnn(file: UploadFile = File(...)) -> dict[str, Any]:
+    async def predict_iitk_cnn(file: UploadFile = File(...)) -> dict[str, Any]:  # noqa: B008
         """Run the optional IITK single-machine CNN; never issue a fault diagnosis."""
         model_value = os.environ.get("COMPRESSOR_IITK_CNN_MODEL", "").strip()
         if not model_value:
@@ -482,8 +482,8 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
         if not np.all(np.isfinite(mono)):
             raise HTTPException(status_code=400, detail="Audio contains non-finite samples.")
         try:
-            import torch
             from compressor_ai.iitk_cnn_benchmark import extract_logmel_image
+            import torch
 
             model, classes = _load_iitk_cnn_model(model_path)
             feature_image = extract_logmel_image(mono[:required_samples], 16000)
