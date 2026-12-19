@@ -296,6 +296,7 @@ function App() {
   const iitkBuffersRef = useRef<Float32Array[]>([]);
   const iitkSampleCountRef = useRef(0);
   const iitkUploadQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const iitkUploadInFlightRef = useRef(false);
   const [liveSession, setLiveSession] = useState<LiveSession | null>(null);
   const [liveChunks, setLiveChunks] = useState<LiveChunk[]>([]);
   const [liveBusy, setLiveBusy] = useState(false);
@@ -529,9 +530,15 @@ function App() {
           const remainder = merged.slice(windowSize);
           iitkBuffersRef.current = remainder.length ? [remainder] : [];
           iitkSampleCountRef.current = remainder.length;
-          iitkUploadQueueRef.current = iitkUploadQueueRef.current
-            .then(() => uploadIitkCnnWindow(windowSamples))
-            .catch((cause: unknown) => setIitkCnnError(cause instanceof Error ? cause.message : "Live CNN upload failed."));
+          // Keep at most one inference request in flight. Drop stale windows
+          // rather than allowing latency to build an unbounded upload queue.
+          if (!iitkUploadInFlightRef.current) {
+            iitkUploadInFlightRef.current = true;
+            iitkUploadQueueRef.current = iitkUploadQueueRef.current
+              .then(() => uploadIitkCnnWindow(windowSamples))
+              .catch((cause: unknown) => setIitkCnnError(cause instanceof Error ? cause.message : "Live CNN upload failed."))
+              .finally(() => { iitkUploadInFlightRef.current = false; });
+          }
         }
       };
       source.connect(processor);
