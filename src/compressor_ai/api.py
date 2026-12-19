@@ -44,8 +44,9 @@ def _load_iitk_cnn_model(model_path: Path) -> tuple[Any, list[str]]:
     The cache key includes file modification time and size so replacing the
     checkpoint automatically invalidates the in-memory model.
     """
-    from compressor_ai.iitk_cnn_benchmark import CompactLogMelCNN
     import torch
+
+    from compressor_ai.iitk_cnn_benchmark import CompactLogMelCNN
 
     stat = model_path.stat()
     cache_key = (str(model_path), stat.st_mtime_ns, stat.st_size)
@@ -482,8 +483,9 @@ def create_app(data_dir: str | Path | None = None) -> FastAPI:
         if not np.all(np.isfinite(mono)):
             raise HTTPException(status_code=400, detail="Audio contains non-finite samples.")
         try:
-            from compressor_ai.iitk_cnn_benchmark import extract_logmel_image
             import torch
+
+            from compressor_ai.iitk_cnn_benchmark import extract_logmel_image
 
             model, classes = _load_iitk_cnn_model(model_path)
             feature_image = extract_logmel_image(mono[:required_samples], 16000)
